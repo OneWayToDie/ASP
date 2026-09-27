@@ -18,6 +18,7 @@ builder.Services.Configure<AcademyAgain.Models.SmtpOptions>(builder.Configuratio
 builder.Services.AddScoped<AcademyAgain.Helpers.IEmailSender, AcademyAgain.Helpers.EmailSender>();
 builder.Services.AddScoped<AcademyAgain.Helpers.EmailVerificationService>();
 builder.Services.AddScoped<AcademyAgain.Services.SessionAdmissionService>();
+builder.Services.AddScoped<AcademyAgain.Services.PayrollService>();
 builder.Services.AddScoped<AcademyAgain.Helpers.CurrentUser>();
 builder.Services.AddScoped<AcademyAgain.Helpers.AuditLogger>();
 builder.Services.AddSingleton<AcademyAgain.Helpers.RateLimiter>();
@@ -39,6 +40,7 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("AdminOnly", policy => policy.RequireRole("admin"));
     options.AddPolicy("SupportOnly", policy => policy.RequireRole("admin", "moderator", "support"));
     options.AddPolicy("PlatformOps", policy => policy.RequireRole("admin", "engineer"));
+    options.AddPolicy("Payroll", policy => policy.RequireRole("admin", "moderator", "accountant"));
 });
 builder.Services.AddCascadingAuthenticationState();
 
@@ -54,6 +56,7 @@ await using (var scope = app.Services.CreateAsyncScope())
     await db.Database.MigrateAsync();
     await AuthStore.SeedAsync(db);
     await SupportSeeder.SeedAsync(db);
+await DemoAccountsSeeder.SeedAsync(db);
     await PraiseSeeder.SeedAsync(db);
 }
 

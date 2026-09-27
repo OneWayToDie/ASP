@@ -451,6 +451,75 @@ namespace AcademyAgain.Migrations
                     b.ToTable("News");
                 });
 
+            modelBuilder.Entity("AcademyAgain.Models.PayPeriod", b =>
+                {
+                    b.Property<DateTime>("period")
+                        .HasColumnType("DATE");
+
+                    b.Property<DateTime?>("approved_at")
+                        .HasColumnType("DATETIME");
+
+                    b.Property<int?>("approved_by")
+                        .HasColumnType("INT");
+
+                    b.Property<bool>("is_deleted")
+                        .HasColumnType("BIT");
+
+                    b.Property<byte>("status")
+                        .HasColumnType("TINYINT");
+
+                    b.HasKey("period");
+
+                    b.ToTable("PayPeriods");
+                });
+
+            modelBuilder.Entity("AcademyAgain.Models.PayrollParty", b =>
+                {
+                    b.Property<int>("party_id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("party_id"));
+
+                    b.Property<DateTime?>("hire_date")
+                        .HasColumnType("DATE");
+
+                    b.Property<decimal?>("hourly_rate")
+                        .HasColumnType("DECIMAL(18,2)");
+
+                    b.Property<bool>("is_deleted")
+                        .HasColumnType("BIT");
+
+                    b.Property<decimal?>("rate")
+                        .HasColumnType("DECIMAL(18,2)");
+
+                    b.Property<byte>("role_id")
+                        .HasColumnType("TINYINT");
+
+                    b.Property<short?>("teacher_id")
+                        .HasColumnType("SMALLINT");
+
+                    b.Property<int?>("user_id")
+                        .HasColumnType("INT");
+
+                    b.HasKey("party_id");
+
+                    b.HasIndex("role_id");
+
+                    b.HasIndex("teacher_id")
+                        .IsUnique()
+                        .HasFilter("[teacher_id] IS NOT NULL AND [is_deleted] = 0");
+
+                    b.HasIndex("user_id")
+                        .IsUnique()
+                        .HasFilter("[user_id] IS NOT NULL AND [is_deleted] = 0");
+
+                    b.ToTable("PayrollParty", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PayrollParty_ExactlyOneSubject", "((CASE WHEN [teacher_id] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [user_id] IS NULL THEN 0 ELSE 1 END)) = 1");
+                        });
+                });
+
             modelBuilder.Entity("AcademyAgain.Models.PraiseTemplate", b =>
                 {
                     b.Property<int>("template_id")
@@ -550,18 +619,45 @@ namespace AcademyAgain.Migrations
             modelBuilder.Entity("AcademyAgain.Models.Salary", b =>
                 {
                     b.Property<long>("payment_id")
-                        .HasColumnType("BIGINT");
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("payment_id"));
 
                     b.Property<decimal>("accrued")
-                        .HasColumnType("SMALLMONEY");
+                        .HasColumnType("DECIMAL(18,2)");
+
+                    b.Property<decimal?>("hours")
+                        .HasColumnType("DECIMAL(5,2)");
+
+                    b.Property<bool>("is_deleted")
+                        .HasColumnType("BIT");
+
+                    b.Property<byte>("kind")
+                        .HasColumnType("TINYINT");
+
+                    b.Property<string>("note")
+                        .HasColumnType("NVARCHAR(300)");
+
+                    b.Property<DateTime?>("paid_at")
+                        .HasColumnType("DATETIME");
+
+                    b.Property<int>("party_id")
+                        .HasColumnType("INT");
+
+                    b.Property<DateTime>("period")
+                        .HasColumnType("DATE");
 
                     b.Property<bool>("received")
                         .HasColumnType("BIT");
 
-                    b.Property<short>("teacher")
-                        .HasColumnType("SMALLINT");
-
                     b.HasKey("payment_id");
+
+                    b.HasIndex("party_id");
+
+                    b.HasIndex("period", "party_id", "kind")
+                        .IsUnique()
+                        .HasFilter("[is_deleted] = 0 AND [kind] <> 0");
 
                     b.ToTable("Salary");
                 });
@@ -821,9 +917,6 @@ namespace AcademyAgain.Migrations
                     b.Property<byte[]>("photo")
                         .HasColumnType("IMAGE");
 
-                    b.Property<decimal?>("rate")
-                        .HasColumnType("SMALLMONEY");
-
                     b.Property<DateTime?>("work_since")
                         .HasColumnType("DATE");
 
@@ -919,6 +1012,9 @@ namespace AcademyAgain.Migrations
                     b.Property<string>("first_name")
                         .IsRequired()
                         .HasColumnType("NVARCHAR(50)");
+
+                    b.Property<DateTime?>("hire_date")
+                        .HasColumnType("DATE");
 
                     b.Property<string>("last_name")
                         .IsRequired()

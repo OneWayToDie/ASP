@@ -220,7 +220,7 @@ else
                     </div>
                     <div class="profile-fact">
                         <span class="profile-fact-label">Ставка</span>
-                        <span class="profile-fact-value">@(LinkedTeacher.rate?.ToString("C") ?? "—")</span>
+                        <span class="profile-fact-value">@(LinkedPartyRate?.ToString("C") ?? "—")</span>
                     </div>
                 }
             </div>
@@ -681,13 +681,15 @@ else
                         {
                             <table class="table table-sm">
                                 <thead>
-                                    <tr><th>№ платежа</th><th>Начислено</th><th>Выплачено</th></tr>
+                                    <tr><th>№ платежа</th><th>Месяц</th><th>Вид</th><th>Начислено</th><th>Выплачено</th></tr>
                                 </thead>
                                 <tbody>
                                     @foreach (var s in Salaries)
                                     {
                                         <tr>
                                             <td>@s.Id</td>
+                                            <td>@s.Period</td>
+                                            <td>@s.Kind</td>
                                             <td>@s.Accrued.ToString("N2")</td>
                                             <td>@(s.Received ? "да" : "нет")</td>
                                         </tr>
@@ -813,7 +815,7 @@ else
     private sealed record AttendanceRow(string Lesson, bool Present);
     private sealed record ExamRow(string Discipline, string Date, int? Grade);
     private sealed record LessonRow(string Group, string Discipline, string Date);
-    private sealed record SalaryRow(long Id, decimal Accrued, bool Received);
+    private sealed record SalaryRow(long Id, string Period, string Kind, decimal Accrued, bool Received);
     private sealed record HeatCell(DateTime Date, int Level, int Count);
     private sealed record Achievement(string Title, string Detail, string Css);
     private sealed record Skill(string Name, double Avg, int Percent);
@@ -859,6 +861,7 @@ private string ContactEmail = string.Empty;
     private int DisciplinesCount;
     private decimal SalaryTotal;
     private decimal SalaryPaid;
+    private decimal? LinkedPartyRate;
     private int UsersCount;
     private int PendingCount;
     private int StudentsCount;
@@ -1291,12 +1294,30 @@ await LoadStatsAsync(context);
                     s.date?.ToString("dd.MM.yyyy") ?? "—"))
                 .ToList();
 
-            var salaryList = await context.Salary.AsNoTracking()
-                .Where(s => s.teacher == LinkedTeacher.teacher_id)
-                .OrderBy(s => s.payment_id)
-                .ToListAsync();
+            var partyId = await context.PayrollParties.AsNoTracking()
+                .Where(p => p.teacher_id == LinkedTeacher.teacher_id)
+                .Select(p => (int?)p.party_id)
+                .FirstOrDefaultAsync();
+
+            LinkedPartyRate = await context.PayrollParties.AsNoTracking()
+                .Where(p => p.teacher_id == LinkedTeacher.teacher_id)
+                .Select(p => p.rate)
+                .FirstOrDefaultAsync();
+
+            var salaryList = partyId is null
+                ? new List<Salary>()
+                : await context.Salary.AsNoTracking()
+                    .Where(s => s.party_id == partyId.Value)
+                    .OrderByDescending(s => s.period)
+                    .ThenBy(s => s.payment_id)
+                    .ToListAsync();
             Salaries = salaryList
-                .Select(s => new SalaryRow(s.payment_id, s.accrued, s.received))
+                .Select(s => new SalaryRow(
+                    s.payment_id,
+                    s.kind == PayrollKinds.Legacy ? "—" : PayPeriod.Label(s.period),
+                    PayrollKinds.LabelFor(s.kind),
+                    s.accrued,
+                    s.received))
                 .ToList();
             SalaryTotal = salaryList.Sum(s => s.accrued);
             SalaryPaid = salaryList.Where(s => s.received).Sum(s => s.accrued);

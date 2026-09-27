@@ -499,6 +499,7 @@ private static double IntAxisMax(double maxVal)
             2 => "/teacher",
             11 => "/engineer",
             7 => "/support",
+            8 => "/accountant",
             3 => "/student",
             5 => "/candidate",
             6 => "/aspirant",
@@ -605,7 +606,7 @@ private static double IntAxisMax(double maxVal)
                 new Card("Преподаватели", context.Teachers.Count(), "teachers"),
                 new Card("Праздники", context.Holidays.Count(), "holidays"),
                 new Card("Выходные дни", context.DaysOFF.Count(), "daysoffs"),
-                new Card("Зарплаты", context.Salary.Count(), "salarys"),
+                new Card("Зарплаты", context.Salary.Count(), "admin/payroll"),
             }),
             new Section("Связи", new()
             {

@@ -1,0 +1,191 @@
+@page "/accountant"
+@attribute [Authorize(Policy = "Payroll")]
+@rendermode InteractiveServer
+@using System.Globalization
+@using AcademyAgain.Models
+@using AcademyAgain.Services
+@inject PayrollService PayrollSvc
+@inject NavigationManager Navigation
+
+<PageTitle>Бухгалтерия</PageTitle>
+
+<div class="list-header">
+    <h1>Бухгалтерия</h1>
+    <div class="list-actions">
+        <label class="visually-hidden" for="acc_period">Месяц</label>
+        <input id="acc_period" type="month" class="form-control" style="max-width:180px"
+               value="@PeriodInput" @onchange="OnPeriodChangedAsync" />
+        <a class="btn btn-primary" href="@PayrollHref">Открыть расчёт зарплаты</a>
+    </div>
+</div>
+
+@if (Sheet is null)
+{
+    <p class="text-secondary">Загрузка…</p>
+}
+else
+{
+    <div class="dashboard-stats">
+        <div class="stat-card">
+            <div class="stat-value">@Sheet.TotalAccrued.ToString("N2")</div>
+            <div class="stat-label">Начислено за @Sheet.PeriodLabel</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">@Sheet.TotalPaid.ToString("N2")</div>
+            <div class="stat-label">Выплачено</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">@Sheet.TotalOutstanding.ToString("N2")</div>
+            <div class="stat-label">Остаток</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">@Sheet.TotalHours.ToString("N2")</div>
+            <div class="stat-label">Часы</div>
+        </div>
+    </div>
+
+    <div class="table-card mb-3">
+        <h2>Состояние периода</h2>
+        <table class="table">
+            <tbody>
+                <tr>
+                    <th style="width:220px">Месяц</th>
+                    <td>@Sheet.PeriodLabel</td>
+                </tr>
+                <tr>
+                    <th>Статус</th>
+                    <td>
+                        @if (Sheet.IsApproved)
+                        {
+                            <span class="badge text-bg-success">утверждён</span>
+                            @if (Sheet.ApprovedAt is DateTime at)
+                            {
+                                <span class="text-secondary">@at.ToString("dd.MM.yyyy HH:mm")</span>
+                            }
+                            @if (Sheet.ApprovedByName is string by)
+                            {
+                                <span class="text-secondary">· @by</span>
+                            }
+                        }
+                        else if (Sheet.TotalAccrued == 0m)
+                        {
+                            <span class="badge text-bg-secondary">не начислено</span>
+                        }
+                        else
+                        {
+                            <span class="badge text-bg-warning">черновик</span>
+                        }
+                    </td>
+                </tr>
+                <tr>
+                    <th>Плательщиков</th>
+                    <td>@Sheet.Rows.Count</td>
+                </tr>
+                <tr>
+                    <th>Ручных начислений</th>
+                    <td>@Sheet.ManualRows.Count</td>
+                </tr>
+                <tr>
+                    <th>Архив переноса</th>
+                    <td>@Sheet.Legacy.Rows записей на @Sheet.Legacy.Total.ToString("N2")</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    @if (Sheet.WarningsCount > 0)
+    {
+        <div class="table-card mb-3">
+            <h2>Требует внимания</h2>
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Плательщик</th>
+                        <th>Что проверить</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Sheet.Rows.Where(r => r.Warnings.Count > 0))
+                    {
+                        <tr>
+                            <td>@row.Name</td>
+                            <td>@string.Join("; ", row.Warnings)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <p class="text-secondary small mb-0">
+                Ставки и даты приёма задаются в карточках плательщиков.
+                Если плательщик создан миграцией, ставку нужно перенести вручную один раз.
+            </p>
+        </div>
+    }
+
+    <div class="table-card">
+        <h2>Итоги по плательщикам</h2>
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Плательщик</th>
+                    <th>Роль</th>
+                    <th>Оклад</th>
+                    <th>Часы</th>
+                    <th>Прочее</th>
+                    <th>Итого</th>
+                    <th>Выплачено</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Sheet.Rows)
+                {
+                    <tr>
+                        <td>@row.Name</td>
+                        <td><span class="badge text-bg-secondary">@row.RoleName</span></td>
+                        <td>@row.BaseAccrued.ToString("N2")</td>
+                        <td>@row.HoursAccrued.ToString("N2")</td>
+                        <td>@row.ManualAccrued.ToString("N2")</td>
+                        <td class="fw-semibold">@row.Total.ToString("N2")</td>
+                        <td>@row.Paid.ToString("N2")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private PayrollSheet? Sheet;
+    private DateTime Period = PayrollService.DefaultPeriod;
+    private string PeriodInput = string.Empty;
+
+    private string PayrollHref => $"/admin/payroll?period={Period:yyyy-MM-dd}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query);
+        if (query.TryGetValue("period", out var raw)
+            && DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+        {
+            Period = PayPeriod.MonthStart(parsed);
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        Sheet = await PayrollSvc.GetSheetAsync(Period);
+        PeriodInput = Period.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    }
+
+    private async Task OnPeriodChangedAsync()
+    {
+        if (DateTime.TryParseExact(PeriodInput, "yyyy-MM", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var parsed))
+        {
+            Period = PayPeriod.MonthStart(parsed);
+        }
+
+        await LoadAsync();
+    }
+}

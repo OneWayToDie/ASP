@@ -45,6 +45,10 @@ namespace AcademyAgain.Models
 		[Column(TypeName = "INT")]
 		public int? linked_id { get; set; }
 
+		[DataType(DataType.Date)]
+		[Column(TypeName = "DATE")]
+		public DateTime? hire_date { get; set; }
+
 		[Column(TypeName = "IMAGE")]
 		public byte[]? photo { get; set; }
 

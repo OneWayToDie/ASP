@@ -34,9 +34,6 @@ namespace AcademyAgain.Models
 		[Column(TypeName = "DATE")]
 		public DateTime? work_since { get; set; }
 
-		[Column(TypeName = "SMALLMONEY")]
-		public decimal? rate { get; set; }
-
 		[Required]
 		[Column(TypeName = "BIT")]
 		public bool is_deleted { get; set; }

@@ -68,7 +68,7 @@ else
                 </div>
                 <div class="profile-fact">
                     <span class="profile-fact-label">Ставка</span>
-                    <span class="profile-fact-value">@(teacher.rate?.ToString("C") ?? "—")</span>
+                    <span class="profile-fact-value">@(party?.rate?.ToString("C") ?? "—")</span>
                 </div>
             </div>
 
@@ -124,13 +124,15 @@ else
                     {
                         <table class="table table-sm">
                             <thead>
-                                <tr><th>№ платежа</th><th>Нaчислено</th><th>Выплачено</th></tr>
+                                <tr><th>№ платежа</th><th>Месяц</th><th>Вид</th><th>Начислено</th><th>Выплачено</th></tr>
                             </thead>
                             <tbody>
                                 @foreach (var s in Salaries)
                                 {
                                     <tr>
                                         <td>@s.Id</td>
+                                        <td>@(s.Period)</td>
+                                        <td>@(s.Kind)</td>
                                         <td>@s.Accrued.ToString("N2")</td>
                                         <td>@(s.Received ? "да" : "нет")</td>
                                     </tr>
@@ -157,9 +159,10 @@ else
     };
 
     private sealed record LessonRow(string Group, string Discipline, string Date);
-    private sealed record SalaryRow(long Id, decimal Accrued, bool Received);
+    private sealed record SalaryRow(long Id, string Period, string Kind, decimal Accrued, bool Received);
 
     private Teacher? teacher;
+    private PayrollParty? party;
     private string? photoSrc;
     private string FullName = "—";
     private int DisciplinesCount;
@@ -185,6 +188,9 @@ else
         }
 
         photoSrc = Photo.DataSrc(teacher.photo);
+
+        party = await context.PayrollParties
+            .FirstOrDefaultAsync(p => p.teacher_id == teacher.teacher_id);
 
         FullName = string.Join(" ", new[] { teacher.last_name, teacher.first_name, teacher.middle_name }
             .Where(p => !string.IsNullOrWhiteSpace(p)));
@@ -217,12 +223,25 @@ else
                 s.date?.ToString("dd.MM.yyyy") ?? "—"))
             .ToList();
 
-        var salaryList = await context.Salary
-            .Where(s => s.teacher == teacher.teacher_id)
-            .OrderBy(s => s.payment_id)
-            .ToListAsync();
+        var partyId = await context.PayrollParties
+            .Where(p => p.teacher_id == teacher.teacher_id)
+            .Select(p => (int?)p.party_id)
+            .FirstOrDefaultAsync();
+
+        var salaryList = partyId is null
+            ? new List<Salary>()
+            : await context.Salary
+                .Where(s => s.party_id == partyId.Value)
+                .OrderByDescending(s => s.period)
+                .ThenBy(s => s.payment_id)
+                .ToListAsync();
         Salaries = salaryList
-            .Select(s => new SalaryRow(s.payment_id, s.accrued, s.received))
+            .Select(s => new SalaryRow(
+                s.payment_id,
+                s.kind == PayrollKinds.Legacy ? "—" : PayPeriod.Label(s.period),
+                PayrollKinds.LabelFor(s.kind),
+                s.accrued,
+                s.received))
             .ToList();
         SalaryTotal = salaryList.Sum(s => s.accrued);
         SalaryPaid = salaryList.Where(s => s.received).Sum(s => s.accrued);

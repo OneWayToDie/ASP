@@ -60,11 +60,6 @@ else
                     <ValidationMessage For="() => Teacher.work_since" class="text-danger" />
                 </div>
                 <div class="mb-3">
-                    <label for="rate" class="form-label">Ставка:</label>
-                    <InputNumber id="rate" @bind-Value="Teacher.rate" class="form-control" />
-                    <ValidationMessage For="() => Teacher.rate" class="text-danger" />
-                </div>
-                <div class="mb-3">
                     <label class="form-label">Фотография:</label>
                     <div class="mb-2">
                         <img id="photoPreview" class="photo-preview" src="@previewSrc" alt="Фото" style="display: @(previewSrc is null ? "none" : "inline-block");" />

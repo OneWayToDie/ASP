@@ -359,6 +359,7 @@
                 }
                 else
                 {
+                    int? teacherId = null;
                     if (targetRoleId == 2)
                     {
                         var teacher = new Teacher
@@ -373,11 +374,31 @@
                         context.Teachers.Add(teacher);
                         await context.SaveChangesAsync();
                         user.linked_id = teacher.teacher_id;
+                        teacherId = teacher.teacher_id;
                     }
 
                     user.role_id = targetRoleId;
                     user.status = 1;
                     application.status = 1;
+
+                    var alreadyParty = await context.PayrollParties
+                        .IgnoreQueryFilters()
+                        .AnyAsync(p => teacherId != null
+                            ? p.teacher_id == teacherId
+                            : p.user_id == user.user_id);
+                    if (!alreadyParty)
+                    {
+                        context.PayrollParties.Add(new PayrollParty
+                        {
+                            teacher_id = teacherId,
+                            user_id = teacherId is null ? user.user_id : null,
+                            role_id = targetRoleId,
+                            hire_date = DateTime.Today,
+                            rate = null,
+                            hourly_rate = null,
+                            is_deleted = false
+                        });
+                    }
 
                     var otherApplications = await context.VacancyApplications
                         .IgnoreQueryFilters()

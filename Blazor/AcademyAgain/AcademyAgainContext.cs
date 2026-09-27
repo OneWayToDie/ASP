@@ -80,6 +80,10 @@ public class AcademyAgainContext(DbContextOptions<AcademyAgainContext> options) 
     { get; set; } = default!;
     public DbSet<AcademyAgain.Models.LessonFeedbackTag> LessonFeedbackTags
     { get; set; } = default!;
+    public DbSet<AcademyAgain.Models.PayrollParty> PayrollParties
+    { get; set; } = default!;
+    public DbSet<AcademyAgain.Models.PayPeriod> PayPeriods
+    { get; set; } = default!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -165,6 +169,39 @@ public class AcademyAgainContext(DbContextOptions<AcademyAgainContext> options) 
             .HasFilter("[is_deleted] = 0");
         modelBuilder.Entity<AcademyAgain.Models.Vacancy>()
             .HasQueryFilter(v => !v.is_deleted);
+
+        // Плательщик выплат: ровно одна ссылка заполнена
+        modelBuilder.Entity<AcademyAgain.Models.PayrollParty>()
+            .ToTable("PayrollParty", t => t.HasCheckConstraint(
+                "CK_PayrollParty_ExactlyOneSubject",
+                "((CASE WHEN [teacher_id] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [user_id] IS NULL THEN 0 ELSE 1 END)) = 1"));
+        modelBuilder.Entity<AcademyAgain.Models.PayrollParty>()
+            .HasIndex(p => p.teacher_id)
+            .IsUnique()
+            .HasFilter("[teacher_id] IS NOT NULL AND [is_deleted] = 0");
+        modelBuilder.Entity<AcademyAgain.Models.PayrollParty>()
+            .HasIndex(p => p.user_id)
+            .IsUnique()
+            .HasFilter("[user_id] IS NOT NULL AND [is_deleted] = 0");
+        modelBuilder.Entity<AcademyAgain.Models.PayrollParty>()
+            .HasIndex(p => p.role_id);
+        modelBuilder.Entity<AcademyAgain.Models.PayrollParty>()
+            .HasQueryFilter(p => !p.is_deleted);
+
+        // Начисление: не больше одного вида начисления на плательщика в месяц.
+        // kind = 0 (перенос из старой учётной записи) из исключения: в старой
+        // таблице на преподавателя приходилось по несколько записей без месяца.
+        modelBuilder.Entity<AcademyAgain.Models.Salary>()
+            .HasIndex(s => new { s.period, s.party_id, s.kind })
+            .IsUnique()
+            .HasFilter("[is_deleted] = 0 AND [kind] <> 0");
+        modelBuilder.Entity<AcademyAgain.Models.Salary>()
+            .HasIndex(s => s.party_id);
+        modelBuilder.Entity<AcademyAgain.Models.Salary>()
+            .HasQueryFilter(s => !s.is_deleted);
+
+        modelBuilder.Entity<AcademyAgain.Models.PayPeriod>()
+            .HasQueryFilter(p => !p.is_deleted);
     }
 
     #region Аудит (автоперехват SaveChanges)
@@ -182,6 +219,7 @@ public class AcademyAgainContext(DbContextOptions<AcademyAgainContext> options) 
     {
         nameof(AcademyAgain.Models.User.role_id),
         nameof(AcademyAgain.Models.User.status),
+        nameof(AcademyAgain.Models.User.hire_date),
         nameof(AcademyAgain.Models.User.password_hash)
     };
 

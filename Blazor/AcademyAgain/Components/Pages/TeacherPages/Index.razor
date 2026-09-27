@@ -40,7 +40,6 @@
     <PropertyColumn Property="teacher => teacher.email" Title="Email" Sortable="true" />
     <PropertyColumn Property="teacher => teacher.phone" Title="Телефон" Sortable="true" />
     <PropertyColumn Property="teacher => teacher.work_since" Title="Работает с" Sortable="true" />
-    <PropertyColumn Property="teacher => teacher.rate" Title="Ставка" Sortable="true" />
 </QuickGrid>
 
 <div class="paginator">
@@ -73,7 +72,7 @@
     {
         var rows = new List<string?[]>
         {
-            new[] { "Фамилия", "Имя", "Отчество", "Дата рождения", "Email", "Телефон", "Работает с", "Ставка" }
+            new[] { "Фамилия", "Имя", "Отчество", "Дата рождения", "Email", "Телефон", "Работает с" }
         };
         foreach (var t in filtered)
         {
@@ -81,7 +80,7 @@
             {
                 t.last_name, t.first_name, t.middle_name,
                 t.birth_date?.ToString("dd.MM.yyyy"), t.email, t.phone,
-                t.work_since?.ToString("dd.MM.yyyy"), t.rate?.ToString()
+                t.work_since?.ToString("dd.MM.yyyy")
             });
         }
         return rows;

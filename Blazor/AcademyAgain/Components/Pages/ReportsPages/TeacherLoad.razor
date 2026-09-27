@@ -87,7 +87,7 @@ else
 }
 
 <div class="mt-3">
-    <a href="/salarys">Назад к зарплатам</a>
+    <a href="/admin/payroll">Назад к расчёту зарплаты</a>
 </div>
 
 @code {
@@ -129,11 +129,20 @@ else
                 && s.date.Value.Date <= to)
             .ToListAsync();
 
-        var accrued = await context.Salary
-            .Where(s => teacherFilter == 0 || s.teacher == teacherFilter)
-            .GroupBy(s => s.teacher)
-            .Select(g => new { TeacherId = g.Key, Total = g.Sum(x => x.accrued) })
-            .ToDictionaryAsync(x => x.TeacherId, x => x.Total);
+        var partyOfTeacher = await context.PayrollParties
+            .Where(p => p.teacher_id != null)
+            .Select(p => new { TeacherId = p.teacher_id!.Value, p.party_id })
+            .ToDictionaryAsync(x => x.TeacherId, x => x.party_id);
+
+        var salaryOfParty = await context.Salary
+            .Where(s => teacherFilter == 0 || partyOfTeacher.Values.Contains(s.party_id))
+            .GroupBy(s => s.party_id)
+            .Select(g => new { PartyId = g.Key, Total = g.Sum(x => x.accrued) })
+            .ToDictionaryAsync(x => x.PartyId, x => x.Total);
+
+        var accrued = partyOfTeacher.ToDictionary(
+            kv => kv.Key,
+            kv => salaryOfParty.TryGetValue(kv.Value, out var total) ? total : 0m);
 
         var teacherIds = teacherFilter == 0 ? teachers.Keys.ToList() : new List<int> { teacherFilter };
 
