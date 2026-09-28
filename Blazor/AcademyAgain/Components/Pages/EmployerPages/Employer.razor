@@ -1,0 +1,503 @@
+@page "/employer"
+@attribute [Authorize(Policy = "EmployerOps")]
+@rendermode InteractiveServer
+@using Microsoft.EntityFrameworkCore
+@using System.Data
+@using AcademyAgain.Models
+@using AcademyAgain.Helpers
+@using AcademyAgain.Services
+@inject IDbContextFactory<AcademyAgainContext> DbFactory
+@inject PayrollService PayrollSvc
+@inject AuditLogger Audit
+@inject AuthenticationStateProvider Auth
+
+<PageTitle>Панель работодателя</PageTitle>
+
+<div class="list-header">
+    <h1>Панель работодателя</h1>
+    <div class="list-actions">
+        <a class="btn btn-outline-secondary" href="employer/substitutions">Замены преподавателей</a>
+        <a class="btn btn-outline-secondary" href="admin/vacancies">Вакансии</a>
+        <a class="btn btn-outline-secondary" href="admin/payroll">Расчёт зарплаты</a>
+    </div>
+</div>
+
+@if (Message is not null)
+{
+    <div class="alert alert-success">@Message</div>
+}
+@if (Error is not null)
+{
+    <div class="alert alert-danger">@Error</div>
+}
+
+@if (!Ready)
+{
+    <p class="text-secondary">Загрузка…</p>
+}
+else
+{
+    <div class="dashboard-stats">
+        <div class="stat-card">
+            <div class="stat-value">@Employees.Count</div>
+            <div class="stat-label">Сотрудников</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">@Applications.Count(a => a.Status == 0)</div>
+            <div class="stat-label">Новых заявок</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">@Vacancies.Count(v => v.is_open)</div>
+            <div class="stat-label">Открытых вакансий</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">@ScheduleRows.Count(s => s.Date == DateTime.Today)</div>
+            <div class="stat-label">Занятий сегодня</div>
+        </div>
+    </div>
+
+    <div class="table-card mb-3">
+        <h2>Приём на работу</h2>
+        @if (Applications.Count == 0)
+        {
+            <EmptyState Title="Пока нет откликов" Message="Новые заявки на вакансии появятся здесь." />
+        }
+        else
+        {
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Соискатель</th>
+                        <th>Вакансия</th>
+                        <th>Статус</th>
+                        <th style="width:240px"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var app in Applications)
+                    {
+                        <tr>
+                            <td class="fw-semibold">
+                                @app.Name
+                                <div class="text-secondary small">@app.Username</div>
+                            </td>
+                            <td>@app.VacancyTitle</td>
+                            <td><span class="badge @StatusCss(app.Status)">@StatusText(app.Status)</span></td>
+                            <td>
+                                <div class="d-flex gap-2 justify-content-end">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary"
+                                            @onclick="() => ToggleDetails(app.Id)">
+                                        @(ExpandedId == app.Id ? "Скрыть" : "Подробнее")
+                                    </button>
+                                    @if (app.Status == 0)
+                                    {
+                                        <button type="button" class="btn btn-sm btn-success" @onclick="() => ApproveAsync(app)">Принять</button>
+                                        <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => RejectAsync(app.Id)">Отклонить</button>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                        @if (ExpandedId == app.Id)
+                        {
+                            <tr>
+                                <td colspan="4">
+                                    <div class="row g-3 py-1">
+                                        <div class="col-md-4">
+                                            <div class="text-secondary small">Модель оплаты</div>
+                                            <div>@PayrollPayModels.LabelFor(app.PayModel)</div>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <div class="text-secondary small">График</div>
+                                            <div>@ScheduleText(app.ScheduleKind)</div>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <div class="text-secondary small">Почта для связи</div>
+                                            <div>@(string.IsNullOrWhiteSpace(app.ApplyEmail) ? "—" : app.ApplyEmail)</div>
+                                        </div>
+                                        @if (!string.IsNullOrWhiteSpace(app.ScheduleNote))
+                                        {
+                                            <div class="col-12">
+                                                <div class="text-secondary small">График, уточнение</div>
+                                                <div>@app.ScheduleNote</div>
+                                            </div>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(app.About))
+                                        {
+                                            <div class="col-md-6">
+                                                <div class="text-secondary small">О себе</div>
+                                                <div>@app.About</div>
+                                            </div>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(app.TeachingExperience))
+                                        {
+                                            <div class="col-md-6">
+                                                <div class="text-secondary small">Опыт преподавания</div>
+                                                <div>@app.TeachingExperience</div>
+                                            </div>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(app.PortfolioUrl))
+                                        {
+                                            <div class="col-md-6">
+                                                <div class="text-secondary small">Портфолио</div>
+                                                <a href="@app.PortfolioUrl" target="_blank" rel="noopener">@app.PortfolioUrl</a>
+                                            </div>
+                                        }
+                                        <div class="col-md-6">
+                                            <div class="text-secondary small">Паспорт</div>
+                                            <div>@PassportText(app)</div>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    <div class="table-card mb-3">
+        <h2>Сотрудники</h2>
+        @if (Employees.Count == 0)
+        {
+            <EmptyState Title="Нет сотрудников" Message="Принятые на работу сотрудники появятся здесь." />
+        }
+        else
+        {
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Сотрудник</th>
+                        <th>Должность</th>
+                        <th>Модель оплаты</th>
+                        <th>Дата приёма</th>
+                        <th>Часы</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var e in Employees)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@e.Name</td>
+                            <td><span class="badge text-bg-secondary">@e.RoleName</span></td>
+                            <td>@PayrollPayModels.LabelFor(e.PayModel)</td>
+                            <td>@(e.HireDate is DateTime hd ? hd.ToString("dd.MM.yyyy") : "—")</td>
+                            <td>@(e.Hours is null ? "—" : e.Hours.Value.ToString("0.##"))</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    <div class="table-card">
+        <h2>Ближайшие занятия</h2>
+        @if (ScheduleRows.Count == 0)
+        {
+            <EmptyState Title="Нет занятий в ближайшие 14 дней" Message="Расписание пока пусто." />
+        }
+        else
+        {
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Дата</th>
+                        <th>Время</th>
+                        <th>Группа</th>
+                        <th>Дисциплина</th>
+                        <th>Преподаватель</th>
+                        <th>Проведено</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in ScheduleRows)
+                    {
+                        <tr>
+                            <td>@s.Date.ToString("dd.MM.yyyy")</td>
+                            <td>@(s.Time?.ToString(@"hh\:mm") ?? "—")</td>
+                            <td>@GroupName(s.Group)</td>
+                            <td>@DisciplineName(s.Discipline)</td>
+                            <td>@TeacherName(s.Teacher)</td>
+                            <td>@(s.Spent ? "Да" : "Нет")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}
+
+@code {
+    private sealed record ApplicationRow(
+        int Id, int CandidateUserId, string Username, string Name, string VacancyTitle, int Status,
+        int PayModel, int ScheduleKind, string? ScheduleNote, string? About,
+        string? TeachingExperience, string? PortfolioUrl, string? ApplyEmail,
+        string? PassportSeries, string? PassportNumber, string? PassportIssuedBy,
+        DateTime? PassportDate);
+
+    private sealed record EmployeeRow(
+        int PartyId, string Name, string RoleName, int PayModel, DateTime? HireDate, decimal? Hours);
+
+    private sealed record ScheduleRow(
+        long LessonId, DateTime Date, TimeSpan? Time, int Group, int Discipline, int Teacher, bool Spent);
+
+    private bool Ready;
+    private int? ExpandedId;
+    private string? Message;
+    private string? Error;
+
+    private List<ApplicationRow> Applications = new();
+    private List<EmployeeRow> Employees = new();
+    private List<ScheduleRow> ScheduleRows = new();
+    private List<Vacancy> Vacancies = new();
+
+    private Dictionary<int, string> Groups = new();
+    private Dictionary<int, string> Disciplines = new();
+    private Dictionary<int, string> Teachers = new();
+
+    private void ToggleDetails(int id) => ExpandedId = ExpandedId == id ? null : id;
+
+    protected override async Task OnInitializedAsync()
+        => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        await using var context = DbFactory.CreateDbContext();
+
+        Groups = (await context.Groups.AsNoTracking().OrderBy(g => g.group_name).ToListAsync())
+            .ToDictionary(g => g.group_id, g => g.group_name ?? $"№{g.group_id}");
+        Disciplines = (await context.Disciplines.AsNoTracking().OrderBy(d => d.discipline_name).ToListAsync())
+            .ToDictionary(d => d.discipline_id, d => d.discipline_name ?? $"№{d.discipline_id}");
+        Teachers = (await context.Teachers.AsNoTracking().OrderBy(t => t.last_name).ToListAsync())
+            .ToDictionary(t => t.teacher_id, t => TeacherFullName(t));
+
+        Vacancies = await context.Vacancies.AsNoTracking().IgnoreQueryFilters()
+            .Where(v => !v.is_deleted)
+            .ToListAsync();
+
+        var applications = await context.VacancyApplications.AsNoTracking().IgnoreQueryFilters()
+            .Where(a => !a.is_deleted)
+            .OrderByDescending(a => a.created_at)
+            .ToListAsync();
+        var users = await context.Users.AsNoTracking().ToDictionaryAsync(u => u.user_id);
+        var vmap = Vacancies.ToDictionary(v => v.vacancy_id);
+        Applications = applications.Select(a =>
+        {
+            users.TryGetValue(a.candidate_user_id, out var u);
+            vmap.TryGetValue(a.vacancy_id, out var v);
+            return new ApplicationRow(
+                a.id, a.candidate_user_id, u?.username ?? $"#{a.candidate_user_id}", FullName(u),
+                v?.title ?? $"Вакансия №{a.vacancy_id}", a.status,
+                PayrollPayModels.Normalize(a.pay_model), a.schedule_kind, a.schedule_note, a.about,
+                a.teaching_experience, a.portfolio_url, a.email,
+                a.passport_series, a.passport_number, a.passport_issued_by, a.passport_date);
+        }).ToList();
+
+        var parties = await context.PayrollParties.AsNoTracking()
+            .Where(p => !p.is_deleted)
+            .OrderBy(p => p.party_id)
+            .ToListAsync();
+        var roleNames = await context.Roles.AsNoTracking().ToDictionaryAsync(r => r.role_id, r => r.role_name);
+        var teacherIds = parties.Where(p => p.teacher_id is not null).Select(p => p.teacher_id!.Value).ToList();
+        var hours = teacherIds.Count > 0
+            ? await PayrollSvc.GetTeacherHoursAsync(teacherIds, PayrollService.DefaultPeriod)
+            : new Dictionary<int, decimal>();
+
+        Employees = parties.Select(p =>
+        {
+            string name;
+            if (p.teacher_id is int tid && Teachers.TryGetValue(tid, out var tname))
+            {
+                name = tname;
+            }
+            else if (p.user_id is int uid && users.TryGetValue(uid, out var u))
+            {
+                name = FullName(u);
+            }
+            else
+            {
+                name = $"№{p.party_id}";
+            }
+            return new EmployeeRow(
+                p.party_id, name,
+                roleNames.TryGetValue(p.role_id, out var rn) ? rn : $"роль {p.role_id}",
+                PayrollPayModels.Normalize(p.pay_model), p.hire_date,
+                p.teacher_id is int tid2 && hours.TryGetValue(tid2, out var h) ? h : null);
+        }).ToList();
+
+        var horizon = DateTime.Today.AddDays(14);
+        var monthStart = PayPeriod.MonthStart(DateTime.Today);
+        var schedule = await context.Schedule.AsNoTracking()
+            .Where(s => s.date.HasValue && s.date.Value.Date >= monthStart && s.date.Value.Date <= horizon)
+            .OrderBy(s => s.date)
+            .ThenBy(s => s.time)
+            .ToListAsync();
+        ScheduleRows = schedule.Select(s => new ScheduleRow(
+            s.lesson_id, s.date!.Value, s.time, s.group, s.discipline, s.teacher, s.spent)).ToList();
+
+        Ready = true;
+    }
+
+    private async Task ApproveAsync(ApplicationRow row)
+    {
+        Message = null;
+        Error = null;
+        await using var context = DbFactory.CreateDbContext();
+        try
+        {
+            await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            var application = await context.VacancyApplications.FindAsync(row.Id);
+            var user = application is null
+                ? null
+                : await context.Users.FindAsync(application.candidate_user_id);
+            var vacancy = application is null
+                ? null
+                : await context.Vacancies.IgnoreQueryFilters().FirstOrDefaultAsync(v => v.vacancy_id == application.vacancy_id);
+            if (user is null || application is null || vacancy is null)
+            {
+                Error = "Заявка, пользователь или вакансия не найдены.";
+            }
+            else if (application.status != 0)
+            {
+                Error = "Заявка уже обработана.";
+            }
+            else
+            {
+                var targetRoleId = vacancy.target_role_id ?? VacancyPosition.DefaultRoleId;
+                int? teacherId = null;
+                if (targetRoleId == 2)
+                {
+                    var teacher = new Teacher
+                    {
+                        last_name = Limit(user.last_name, 50),
+                        first_name = Limit(user.first_name, 50),
+                        middle_name = Limit(user.middle_name, 50),
+                        email = Limit(user.email, 50),
+                        phone = Limit(user.contact, 16),
+                        work_since = DateTime.Today
+                    };
+                    context.Teachers.Add(teacher);
+                    await context.SaveChangesAsync();
+                    user.linked_id = teacher.teacher_id;
+                    teacherId = teacher.teacher_id;
+                }
+
+                user.role_id = targetRoleId;
+                user.status = 1;
+                application.status = 1;
+
+                var alreadyParty = await context.PayrollParties
+                    .IgnoreQueryFilters()
+                    .AnyAsync(p => teacherId != null
+                        ? p.teacher_id == teacherId
+                        : p.user_id == user.user_id);
+                if (!alreadyParty)
+                {
+                    context.PayrollParties.Add(new PayrollParty
+                    {
+                        teacher_id = teacherId,
+                        user_id = teacherId is null ? user.user_id : null,
+                        role_id = targetRoleId,
+                        hire_date = DateTime.Today,
+                        rate = null,
+                        hourly_rate = null,
+                        pay_model = PayrollPayModels.Normalize(application.pay_model),
+                        is_deleted = false
+                    });
+                }
+
+                await context.SaveChangesAsync();
+                await Audit.LogAsync(context, await Audit.ResolveUserIdAsync(),
+                    "work.approve", "VacancyApplications", application.id.ToString(),
+                    newValue: $"принят {user.username}, должность {VacancyPosition.LabelFor(targetRoleId)}, модель {PayrollPayModels.LabelFor(PayrollPayModels.Normalize(application.pay_model))}");
+                await context.SaveChangesAsync();
+                await transaction.CommitAsync();
+                Message = $"Соискатель «{user.username}» принят на должность {VacancyPosition.LabelFor(targetRoleId)}";
+            }
+        }
+        catch (Exception)
+        {
+            Error = "Не удалось принять соискателя на работу. Попробуйте ещё раз.";
+        }
+
+        await LoadAsync();
+        if (ExpandedId is int id && Applications.All(a => a.Id != id))
+        {
+            ExpandedId = null;
+        }
+    }
+
+    private async Task RejectAsync(int applicationId)
+    {
+        Message = null;
+        Error = null;
+        await using var context = DbFactory.CreateDbContext();
+        var application = await context.VacancyApplications.FindAsync(applicationId);
+        if (application is null)
+        {
+            Error = "Заявка не найдена.";
+            await LoadAsync();
+            return;
+        }
+        application.status = 2;
+        application.is_deleted = true;
+        await context.SaveChangesAsync();
+        await Audit.LogAsync(context, await Audit.ResolveUserIdAsync(),
+            "work.reject", "VacancyApplications", applicationId.ToString(),
+            newValue: "отклонено работодателем");
+        await context.SaveChangesAsync();
+        Message = "Заявка отклонена.";
+        await LoadAsync();
+    }
+
+    private static string FullName(User? u)
+        => u is null ? string.Empty : string.Join(" ", new[] { u.last_name, u.first_name, u.middle_name }.Where(p => !string.IsNullOrWhiteSpace(p)));
+
+    private static string TeacherFullName(Teacher t)
+        => string.Join(" ", new[] { t.last_name, t.first_name, t.middle_name }.Where(p => !string.IsNullOrWhiteSpace(p)));
+
+    private static string? Limit(string? value, int max)
+        => string.IsNullOrWhiteSpace(value) ? null : (value.Trim().Length > max ? value.Trim()[..max] : value.Trim());
+
+    private string GroupName(int id) => Groups.TryGetValue(id, out var name) ? name : $"№{id}";
+    private string DisciplineName(int id) => Disciplines.TryGetValue(id, out var name) ? name : $"№{id}";
+    private string TeacherName(int id) => Teachers.TryGetValue(id, out var name) ? name : $"№{id}";
+
+    private static string ScheduleText(int kind) => kind switch
+    {
+        1 => "2 на 2",
+        2 => "5 на 2",
+        3 => "смешанный",
+        _ => "график не указан"
+    };
+
+    private static string PassportText(ApplicationRow a)
+    {
+        var series = string.IsNullOrWhiteSpace(a.PassportSeries) ? "—" : a.PassportSeries.Trim();
+        var number = string.IsNullOrWhiteSpace(a.PassportNumber) ? "—" : a.PassportNumber.Trim();
+        var line = $"Серия {series}, номер {number}";
+        if (!string.IsNullOrWhiteSpace(a.PassportIssuedBy))
+        {
+            line += $", выдан {a.PassportIssuedBy.Trim()}";
+        }
+        if (a.PassportDate is DateTime issued)
+        {
+            line += $", дата выдачи {issued:dd.MM.yyyy}";
+        }
+        return line;
+    }
+
+    private static string StatusText(int status) => status switch
+    {
+        1 => "Принято",
+        2 => "Отклонено",
+        _ => "Ожидает"
+    };
+
+    private static string StatusCss(int status) => status switch
+    {
+        1 => "text-bg-success",
+        2 => "text-bg-danger",
+        _ => "text-bg-secondary"
+    };
+}

@@ -75,7 +75,8 @@ namespace AcademyAgain.Helpers
 				(8, "accountant"),
 				(9, "marketing"),
 				(10, "tutor"),
-				(11, "engineer")
+				(11, "engineer"),
+				(12, "employer")
 			};
 
 			foreach (var (id, name) in roles)

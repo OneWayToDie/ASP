@@ -36,11 +36,14 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("ManageData", policy => policy.RequireRole("admin", "moderator"));
+    options.AddPolicy("Recruiting", policy => policy.RequireRole("admin", "moderator", "employer"));
+    options.AddPolicy("EmployerOps", policy => policy.RequireRole("admin", "employer"));
+    options.AddPolicy("TeacherLoadAccess", policy => policy.RequireRole("admin", "moderator", "teacher", "employer"));
     options.AddPolicy("Teaching", policy => policy.RequireRole("admin", "moderator", "teacher"));
     options.AddPolicy("AdminOnly", policy => policy.RequireRole("admin"));
     options.AddPolicy("SupportOnly", policy => policy.RequireRole("admin", "moderator", "support"));
     options.AddPolicy("PlatformOps", policy => policy.RequireRole("admin", "engineer"));
-    options.AddPolicy("Payroll", policy => policy.RequireRole("admin", "moderator", "accountant"));
+    options.AddPolicy("Payroll", policy => policy.RequireRole("admin", "moderator", "accountant", "employer"));
 });
 builder.Services.AddCascadingAuthenticationState();
 

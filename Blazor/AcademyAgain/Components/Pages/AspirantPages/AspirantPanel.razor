@@ -60,14 +60,19 @@ else if (Ready)
                     <th>Вакансия</th>
                     <th>Дата отклика</th>
                     <th>Статус</th>
-                    <th style="width:120px"></th>
+                    <th style="width:200px"></th>
                 </tr>
             </thead>
             <tbody>
                 @foreach (var a in Applications)
                 {
                     <tr>
-                        <td class="fw-semibold">@a.VacancyTitle</td>
+                        <td class="fw-semibold">
+                            @a.VacancyTitle
+                            <div class="text-secondary small">
+                                @(PayrollPayModels.LabelFor(a.PayModel)) · @(ScheduleText(a.ScheduleKind))
+                            </div>
+                        </td>
                         <td>@a.Date</td>
                         <td>
                             <span class="badge @StatusCss(a.Status)">@StatusText(a.Status)</span>
@@ -77,6 +82,10 @@ else if (Ready)
                             }
                         </td>
                         <td>
+                            <button type="button" class="btn btn-sm btn-outline-secondary me-1"
+                                    @onclick="() => ToggleDetails(a.Id)">
+                                @(ExpandedId == a.Id ? "Скрыть" : "Подробнее")
+                            </button>
                             @if (a.Status == 0)
                             {
                                 <button type="button" class="btn btn-sm btn-outline-danger"
@@ -84,6 +93,47 @@ else if (Ready)
                             }
                         </td>
                     </tr>
+                    @if (ExpandedId == a.Id)
+                    {
+                        <tr>
+                            <td colspan="4">
+                                <div class="row g-3 py-1">
+                                    <div class="col-md-6">
+                                        <div class="text-secondary small">О себе</div>
+                                        <div>@(a.About ?? "—")</div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="text-secondary small">Опыт преподавания</div>
+                                        <div>@(a.TeachingExperience ?? "—")</div>
+                                        <div class="text-secondary small mt-2">Портфолио</div>
+                                        @if (!string.IsNullOrWhiteSpace(a.PortfolioUrl))
+                                        {
+                                            <a href="@a.PortfolioUrl" target="_blank" rel="noopener">@a.PortfolioUrl</a>
+                                        }
+                                        else
+                                        {
+                                            <div>—</div>
+                                        }
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="text-secondary small">Почта для связи</div>
+                                        <div>@(a.Email ?? "—")</div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="text-secondary small">Паспорт</div>
+                                        <div>@PassportText(a)</div>
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(a.ScheduleNote))
+                                    {
+                                        <div class="col-12">
+                                            <div class="text-secondary small">График, уточнение</div>
+                                            <div>@a.ScheduleNote</div>
+                                        </div>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
                 }
             </tbody>
         </table>
@@ -114,7 +164,12 @@ else if (Ready)
 }
 
 @code {
-    private sealed record ApplicationRow(int Id, string VacancyTitle, string Date, int Status, bool IsOpen);
+    private sealed record ApplicationRow(
+        int Id, string VacancyTitle, string Date, int Status, bool IsOpen,
+        int PayModel, int ScheduleKind, string? ScheduleNote, string? About,
+        string? TeachingExperience, string? PortfolioUrl, string? Email,
+        string? PassportSeries, string? PassportNumber, string? PassportIssuedBy,
+        DateTime? PassportDate);
 
     private bool Ready;
     private bool Redirecting;
@@ -126,6 +181,11 @@ else if (Ready)
     private int Pending;
     private int Accepted;
     private int Rejected;
+
+    /// <summary>id отклика с раскрытыми подробностями, null — все свёрнуты.</summary>
+    private int? ExpandedId;
+
+    private void ToggleDetails(int id) => ExpandedId = ExpandedId == id ? null : id;
 
     [CascadingParameter]
     private HttpContext? HttpContext { get; set; }
@@ -193,7 +253,11 @@ else if (Ready)
                 var title = v is null
                     ? $"Вакансия №{a.vacancy_id}"
                     : (string.IsNullOrWhiteSpace(v.title) ? $"Вакансия №{a.vacancy_id}" : v.title);
-                return new ApplicationRow(a.id, title, a.created_at?.ToString("dd.MM.yyyy") ?? "—", a.status, v?.is_open ?? false);
+                return new ApplicationRow(
+                    a.id, title, a.created_at?.ToString("dd.MM.yyyy") ?? "—", a.status, v?.is_open ?? false,
+                    PayrollPayModels.Normalize(a.pay_model), a.schedule_kind, a.schedule_note, a.about,
+                    a.teaching_experience, a.portfolio_url, a.email,
+                    a.passport_series, a.passport_number, a.passport_issued_by, a.passport_date);
             })
             .ToList();
 
@@ -229,7 +293,39 @@ else if (Ready)
         }
 
         await LoadDataAsync(context, me.username, me);
+
+        // Отменённый отклик мог быть раскрыт, иначе после перезагрузки
+        // списка на экране осталась бы строка для уже несуществующей записи.
+        if (ExpandedId is int id && Applications.All(a => a.Id != id))
+        {
+            ExpandedId = null;
+        }
+
         StateHasChanged();
+    }
+
+    private static string ScheduleText(int kind) => kind switch
+    {
+        1 => "2 на 2",
+        2 => "5 на 2",
+        3 => "смешанный",
+        _ => "график не указан"
+    };
+
+    private static string PassportText(ApplicationRow a)
+    {
+        var series = string.IsNullOrWhiteSpace(a.PassportSeries) ? "—" : a.PassportSeries.Trim();
+        var number = string.IsNullOrWhiteSpace(a.PassportNumber) ? "—" : a.PassportNumber.Trim();
+        var line = $"Серия {series}, номер {number}";
+        if (!string.IsNullOrWhiteSpace(a.PassportIssuedBy))
+        {
+            line += $", выдан {a.PassportIssuedBy.Trim()}";
+        }
+        if (a.PassportDate is DateTime issued)
+        {
+            line += $", дата выдачи {issued:dd.MM.yyyy}";
+        }
+        return line;
     }
 
     private static string StatusText(int status) => status switch

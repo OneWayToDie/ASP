@@ -490,6 +490,9 @@ namespace AcademyAgain.Migrations
                     b.Property<bool>("is_deleted")
                         .HasColumnType("BIT");
 
+                    b.Property<byte>("pay_model")
+                        .HasColumnType("TINYINT");
+
                     b.Property<decimal?>("rate")
                         .HasColumnType("DECIMAL(18,2)");
 
@@ -517,6 +520,8 @@ namespace AcademyAgain.Migrations
                     b.ToTable("PayrollParty", null, t =>
                         {
                             t.HasCheckConstraint("CK_PayrollParty_ExactlyOneSubject", "((CASE WHEN [teacher_id] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [user_id] IS NULL THEN 0 ELSE 1 END)) = 1");
+
+                            t.HasCheckConstraint("CK_PayrollParty_PayModel", "[pay_model] BETWEEN 1 AND 3");
                         });
                 });
 
@@ -1098,17 +1103,53 @@ namespace AcademyAgain.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("id"));
 
+                    b.Property<string>("about")
+                        .HasColumnType("NVARCHAR(1000)");
+
                     b.Property<int>("candidate_user_id")
                         .HasColumnType("INT");
 
                     b.Property<DateTime?>("created_at")
                         .HasColumnType("DATETIME");
 
+                    b.Property<string>("email")
+                        .HasColumnType("NVARCHAR(100)");
+
                     b.Property<bool>("is_deleted")
                         .HasColumnType("BIT");
 
+                    b.Property<DateTime?>("passport_date")
+                        .HasColumnType("DATE");
+
+                    b.Property<string>("passport_issued_by")
+                        .HasColumnType("NVARCHAR(200)");
+
+                    b.Property<string>("passport_number")
+                        .HasColumnType("NVARCHAR(20)");
+
+                    b.Property<string>("passport_series")
+                        .HasColumnType("NVARCHAR(10)");
+
+                    b.Property<byte>("pay_model")
+                        .HasColumnType("TINYINT");
+
+                    b.Property<bool>("personal_data_consent")
+                        .HasColumnType("BIT");
+
+                    b.Property<string>("portfolio_url")
+                        .HasColumnType("NVARCHAR(300)");
+
+                    b.Property<byte>("schedule_kind")
+                        .HasColumnType("TINYINT");
+
+                    b.Property<string>("schedule_note")
+                        .HasColumnType("NVARCHAR(200)");
+
                     b.Property<byte>("status")
                         .HasColumnType("TINYINT");
+
+                    b.Property<string>("teaching_experience")
+                        .HasColumnType("NVARCHAR(1000)");
 
                     b.Property<int>("vacancy_id")
                         .HasColumnType("INT");
@@ -1119,7 +1160,12 @@ namespace AcademyAgain.Migrations
                         .IsUnique()
                         .HasFilter("[is_deleted] = 0");
 
-                    b.ToTable("VacancyApplications");
+                    b.ToTable("VacancyApplications", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_VacancyApplications_PayModel", "[pay_model] BETWEEN 1 AND 3");
+
+                            t.HasCheckConstraint("CK_VacancyApplications_ScheduleKind", "[schedule_kind] BETWEEN 0 AND 3");
+                        });
                 });
 #pragma warning restore 612, 618
         }

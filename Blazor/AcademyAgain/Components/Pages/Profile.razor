@@ -934,7 +934,7 @@ RoleText = user.role_id switch
         {
             1 => "Админ", 4 => "Модератор",
             2 => "Преподаватель", 3 => "Студент", 5 => "Абитуриент", 6 => "Соискатель",
-            7 or 8 or 9 or 10 or 11 => VacancyPosition.LabelFor(user.role_id),
+            7 or 8 or 9 or 10 or 11 or 12 => VacancyPosition.LabelFor(user.role_id),
             _ => user.role_id.ToString()
         };
         RoleCss = user.role_id switch

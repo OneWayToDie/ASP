@@ -167,14 +167,32 @@ public class AcademyAgainContext(DbContextOptions<AcademyAgainContext> options) 
             .HasIndex(v => new { v.candidate_user_id, v.vacancy_id })
             .IsUnique()
             .HasFilter("[is_deleted] = 0");
+        // Пожелание по оплате: те же значения, что у PayrollParty.pay_model.
+        // schedule_kind: 0 не указан, 1 «2 на 2», 2 «5 на 2», 3 смешанный.
+        modelBuilder.Entity<AcademyAgain.Models.VacancyApplication>()
+            .ToTable("VacancyApplications", t => t.HasCheckConstraint(
+                "CK_VacancyApplications_PayModel",
+                "[pay_model] BETWEEN 1 AND 3"));
+        modelBuilder.Entity<AcademyAgain.Models.VacancyApplication>()
+            .ToTable("VacancyApplications", t => t.HasCheckConstraint(
+                "CK_VacancyApplications_ScheduleKind",
+                "[schedule_kind] BETWEEN 0 AND 3"));
         modelBuilder.Entity<AcademyAgain.Models.Vacancy>()
             .HasQueryFilter(v => !v.is_deleted);
 
-        // Плательщик выплат: ровно одна ссылка заполнена
-        modelBuilder.Entity<AcademyAgain.Models.PayrollParty>()
-            .ToTable("PayrollParty", t => t.HasCheckConstraint(
-                "CK_PayrollParty_ExactlyOneSubject",
-                "((CASE WHEN [teacher_id] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [user_id] IS NULL THEN 0 ELSE 1 END)) = 1"));
+		// Плательщик выплат: ровно одна ссылка заполнена
+		modelBuilder.Entity<AcademyAgain.Models.PayrollParty>()
+			.ToTable("PayrollParty", t => t.HasCheckConstraint(
+				"CK_PayrollParty_ExactlyOneSubject",
+				"((CASE WHEN [teacher_id] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [user_id] IS NULL THEN 0 ELSE 1 END)) = 1"));
+		// Модель оплаты задаёт, какие виды начисления допустимы: 1 оклад,
+		// 2 почасовая, 3 обе. Без констрейнта в таблицу попадёт 0 или 9, и
+		// AccrueAsync решит, что начислять нечего, молча потеряв зарплату.
+		modelBuilder.Entity<AcademyAgain.Models.PayrollParty>()
+			.ToTable("PayrollParty", t => t.HasCheckConstraint(
+				"CK_PayrollParty_PayModel",
+				"[pay_model] BETWEEN 1 AND 3"));
+
         modelBuilder.Entity<AcademyAgain.Models.PayrollParty>()
             .HasIndex(p => p.teacher_id)
             .IsUnique()

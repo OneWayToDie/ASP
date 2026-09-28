@@ -24,6 +24,16 @@ namespace AcademyAgain.Models
 		[Column(TypeName = "TINYINT")]
 		public int role_id { get; set; }
 
+		/// <summary>
+		/// Модель оплаты: 1 = оклад, 2 = почасовая, 3 = оклад + часы.
+		/// Значение 1 по умолчанию, чтобы плательщик, созданный до появления
+		/// модели (приём на работу, миграция), не ломал начисление.
+		/// Подробности и правила применения — Helpers/PayrollPayModels.cs.
+		/// </summary>
+		[Required]
+		[Column(TypeName = "TINYINT")]
+		public int pay_model { get; set; } = Helpers.PayrollPayModels.Salary;
+
 		[Column(TypeName = "DATE")]
 		public DateTime? hire_date { get; set; }
 

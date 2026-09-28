@@ -26,7 +26,8 @@ namespace AcademyAgain.Helpers
 				(8, "accountant1", "Белова", "Вера", "Игоревна"),
 				(9, "marketing1", "Тарасов", "Павел", "Олегович"),
 				(10, "tutor1", "Кириллова", "Алина", "Дмитриевна"),
-				(11, "engineer1", "Морозов", "Иван", "Алексеевич")
+				(11, "engineer1", "Морозов", "Иван", "Алексеевич"),
+				(12, "employer1", "Орлов", "Дмитрий", "Петрович")
 			};
 
 			var existing = await context.Users.AsNoTracking()

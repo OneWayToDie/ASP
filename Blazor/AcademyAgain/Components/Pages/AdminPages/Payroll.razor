@@ -174,6 +174,11 @@ else
     <div class="table-card mb-3">
         <h2>Ставки плательщиков</h2>
         <p class="text-secondary">
+            Модель оплаты задаёт, из чего складывается выплата: оклад, часы или оба вида.
+            Ставка, которая моделью не применяется, всё равно хранится и в начисление не попадает —
+            так можно переключить модель обратно, не вводя суммы заново.
+        </p>
+        <p class="text-secondary">
             Оклад берётся пропорционально отработанным дням от даты приёма, часы — из проведённых
             занятий. Пустая ставка означает «не задана»: плательщик попадёт в начисление с нулевой
             суммой и покажет замечание. Изменение ставки не переписывает уже начисленные суммы —
@@ -183,6 +188,7 @@ else
             <thead>
                 <tr>
                     <th>Плательщик</th>
+                    <th style="width:170px">Модель оплаты</th>
                     <th style="width:150px">Оклад</th>
                     <th style="width:150px">Почасовая</th>
                     <th style="width:170px">Дата приёма</th>
@@ -192,19 +198,33 @@ else
             <tbody>
                 @foreach (var row in Sheet.Rows)
                 {
+                    var model = ModelOf(row);
+                    var wantsSalary = PayrollPayModels.HasSalary(model);
+                    var wantsHours = PayrollPayModels.HasHours(model);
                     <tr>
                         <td>
                             <span class="fw-semibold">@row.Name</span>
                             <div><span class="badge text-bg-secondary">@row.RoleName</span></div>
                         </td>
                         <td>
+                            <select class="form-select form-select-sm"
+                                    @onchange="e => ModelDraft[row.PartyId] = ParseModel(e.Value?.ToString())">
+                                @foreach (var m in PayrollPayModels.All)
+                                {
+                                    <option value="@m" selected="@(m == model)">@PayrollPayModels.LabelFor(m)</option>
+                                }
+                            </select>
+                        </td>
+                        <td>
                             <input type="number" step="0.01" min="0" class="form-control form-control-sm"
                                    value="@row.Rate?.ToString(CultureInfo.InvariantCulture)"
+                                   placeholder="@(wantsSalary ? "нужен" : "не применяется")"
                                    @onchange="e => RateDraft[row.PartyId] = ParseAmount(e.Value?.ToString())" />
                         </td>
                         <td>
                             <input type="number" step="0.01" min="0" class="form-control form-control-sm"
                                    value="@row.HourlyRate?.ToString(CultureInfo.InvariantCulture)"
+                                   placeholder="@(wantsHours ? "нужна" : "не применяется")"
                                    @onchange="e => HourlyDraft[row.PartyId] = ParseAmount(e.Value?.ToString())" />
                         </td>
                         <td>
@@ -222,6 +242,14 @@ else
                 }
             </tbody>
         </table>
+
+        <div class="d-flex justify-content-end mt-2">
+            <button type="button" class="btn btn-primary"
+                    @onclick="SaveAllPartiesAsync"
+                    disabled="@(Busy || (RateDraft.Count + HourlyDraft.Count + HireDraft.Count + ModelDraft.Count) == 0)">
+                Сохранить все ставки
+            </button>
+        </div>
     </div>
 
     <div class="table-card mb-3">
@@ -360,6 +388,16 @@ else
     private readonly Dictionary<int, decimal?> RateDraft = new();
     private readonly Dictionary<int, decimal?> HourlyDraft = new();
     private readonly Dictionary<int, DateTime?> HireDraft = new();
+    private readonly Dictionary<int, int> ModelDraft = new();
+
+    /// <summary>Модель оплаты строки с учётом несохранённого черновика.</summary>
+    private int ModelOf(PayrollPartyRow row)
+        => ModelDraft.TryGetValue(row.PartyId, out var draft) ? draft : row.PayModel;
+
+    private static int ParseModel(string? raw)
+        => int.TryParse(raw, out var value) && PayrollPayModels.IsValid(value)
+            ? value
+            : PayrollPayModels.Salary;
 
     /// <summary>
     /// Пустое поле значит «не задано», поэтому пустая строка и 0 дают разный
@@ -478,18 +516,67 @@ else
 
     private Task SavePartyAsync(int partyId)
     {
+        var model = ModelOf(Current(partyId)!);
         var rate = RateDraft.TryGetValue(partyId, out var r) ? r : Current(partyId)?.Rate;
         var hourly = HourlyDraft.TryGetValue(partyId, out var h) ? h : Current(partyId)?.HourlyRate;
         var hire = HireDraft.TryGetValue(partyId, out var d) ? d : Current(partyId)?.HireDate;
 
         return RunAsync(async () =>
         {
-            var result = await PayrollSvc.UpdatePartyAsync(partyId, rate, hourly, hire);
+            var result = await PayrollSvc.UpdatePartyAsync(partyId, model, rate, hourly, hire);
             if (result.Ok)
             {
-                RateDraft.Remove(partyId);
-                HourlyDraft.Remove(partyId);
-                HireDraft.Remove(partyId);
+                ClearDraft(partyId);
+            }
+            return result;
+        });
+    }
+
+    private void ClearDraft(int partyId)
+    {
+        RateDraft.Remove(partyId);
+        HourlyDraft.Remove(partyId);
+        HireDraft.Remove(partyId);
+        ModelDraft.Remove(partyId);
+    }
+
+    /// <summary>
+    /// Сохраняет все изменённые строки одной транзакцией. Собираем черновики
+    /// заранее, до входа в RunAsync: внутри обработчика Busy уже выставлен,
+    /// а обращения к Sheet идут в том же потоке рендера.
+    /// </summary>
+    private Task SaveAllPartiesAsync()
+    {
+        var drafts = new List<PayrollService.PartyRateDraft>();
+        foreach (var row in Sheet?.Rows ?? new List<PayrollPartyRow>())
+        {
+            var model = ModelOf(row);
+            var rate = RateDraft.TryGetValue(row.PartyId, out var r) ? r : row.Rate;
+            var hourly = HourlyDraft.TryGetValue(row.PartyId, out var h) ? h : row.HourlyRate;
+            var hire = HireDraft.TryGetValue(row.PartyId, out var d) ? d : row.HireDate;
+
+            if (model == row.PayModel && rate == row.Rate && hourly == row.HourlyRate && hire == row.HireDate)
+            {
+                continue;
+            }
+            drafts.Add(new PayrollService.PartyRateDraft(row.PartyId, model, rate, hourly, hire));
+        }
+
+        if (drafts.Count == 0)
+        {
+            Error = "Нет изменений для сохранения.";
+            return Task.CompletedTask;
+        }
+
+        return RunAsync(async () =>
+        {
+            var result = await PayrollSvc.UpdateAllPartiesAsync(drafts);
+            if (result.Ok)
+            {
+                RateDraft.Clear();
+                HourlyDraft.Clear();
+                HireDraft.Clear();
+                ModelDraft.Clear();
             }
             return result;
         });

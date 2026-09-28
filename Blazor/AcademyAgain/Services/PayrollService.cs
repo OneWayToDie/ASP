@@ -17,6 +17,7 @@ namespace AcademyAgain.Services
 		int WorkedDays,
 		int TotalDays,
 		decimal? Hours,
+		int PayModel,
 		decimal BaseAccrued,
 		decimal HoursAccrued,
 		decimal ManualAccrued,
@@ -101,11 +102,14 @@ namespace AcademyAgain.Services
 			var parties = await db.PayrollParties
 				.AsNoTracking()
 				.Select(p => new PartyInfo(
-					p.party_id, p.teacher_id, p.role_id, p.hire_date, p.rate, p.hourly_rate))
+					p.party_id, p.teacher_id, p.role_id, p.hire_date, p.rate, p.hourly_rate, p.pay_model))
 				.ToListAsync();
 
 			var names = await PayrollLookup.NamesAsync(db, parties.Select(p => p.PartyId));
 			var roleNames = await db.Roles.AsNoTracking().ToDictionaryAsync(r => r.role_id, r => r.role_name);
+			// Часы нужны всем преподавателям независимо от модели: расчётный лист
+			// показывает их как справочные данные, даже когда почасовая часть выплаты
+			// не применяется. Само начисление по часам модель проверяет отдельно.
 			var teacherHours = await LoadTeacherHoursAsync(
 				db, parties.Where(p => p.TeacherId is not null).Select(p => p.TeacherId!.Value).ToList(), period);
 
@@ -122,32 +126,48 @@ namespace AcademyAgain.Services
 			{
 				var own = payments.Where(x => x.party_id == p.PartyId).ToList();
 				var isTeacher = p.TeacherId is not null;
+				var model = PayrollPayModels.Normalize(p.PayModel);
+				var wantsSalary = PayrollPayModels.HasSalary(model);
+				var wantsHours = PayrollPayModels.HasHours(model);
 
 				var warnings = new List<string>();
+				if (!PayrollPayModels.IsValid(p.PayModel))
+				{
+					warnings.Add($"модель оплаты {p.PayModel} не распознана, считаем как оклад");
+				}
+
 				decimal? hours = null;
 				if (isTeacher)
 				{
 					hours = teacherHours.TryGetValue(p.TeacherId!.Value, out var th) ? th : null;
-					if (p.Rate is null or 0m)
-					{
-						warnings.Add("не задана ставка");
-					}
-					if (p.HourlyRate is null or 0m)
-					{
-						warnings.Add("не задана почасовая ставка");
-					}
-					if (p.HireDate is null)
-					{
-						warnings.Add("не указана дата приёма");
-					}
-					if (hours is null or 0m)
-					{
-						warnings.Add("нет проведённых занятий");
-					}
 				}
-				else if (p.Rate is null or 0m)
+
+				// Замечания задаются только по той части выплаты, которая реально
+				// применяется при выбранной модели. Раньше проверки не смотрели
+				// на модель, и почасовому плательщику с пустым окладом приходило
+				// «не задана ставка» — на то, что его не касалось.
+				if (wantsSalary && (p.Rate is null or 0m))
 				{
 					warnings.Add("не задан оклад");
+				}
+				if (wantsHours && (p.HourlyRate is null or 0m))
+				{
+					warnings.Add("не задана почасовая ставка");
+				}
+				if (p.HireDate is null)
+				{
+					warnings.Add("не указана дата приёма");
+				}
+				if (wantsHours && (hours is null or 0m))
+				{
+					warnings.Add("нет проведённых занятий");
+				}
+
+				// Почасовая часть возможна только у преподавателя: у остальных нет
+				// teacher_id, а значит нет и занятий, из которых считаются часы.
+				if (wantsHours && !isTeacher)
+				{
+					warnings.Add("почасовая модель без преподавателя, часы не считаются");
 				}
 
 				var baseAccrued = own.Where(x => x.kind == PayrollKinds.Base).Sum(x => x.accrued);
@@ -166,6 +186,7 @@ namespace AcademyAgain.Services
 					worked,
 					total,
 					hours,
+					model,
 					baseAccrued,
 					hoursAccrued,
 					manualAccrued,
@@ -257,7 +278,7 @@ namespace AcademyAgain.Services
 				.Where(p => !p.is_deleted)
 				.Where(p => onlyPartyId == null || p.party_id == onlyPartyId)
 				.Select(p => new PartyInfo(
-					p.party_id, p.teacher_id, p.role_id, p.hire_date, p.rate, p.hourly_rate))
+					p.party_id, p.teacher_id, p.role_id, p.hire_date, p.rate, p.hourly_rate, p.pay_model))
 				.ToListAsync();
 			if (parties.Count == 0)
 			{
@@ -278,24 +299,55 @@ namespace AcademyAgain.Services
 			var created = 0;
 			var updated = 0;
 			var skipped = 0;
+			var removed = 0;
 
 			foreach (var p in parties)
 			{
-				if (p.Rate is > 0m)
+				var model = PayrollPayModels.Normalize(p.PayModel);
+				var wantsSalary = PayrollPayModels.HasSalary(model);
+				var wantsHours = PayrollPayModels.HasHours(model);
+				decimal? hours = p.TeacherId is int tid && teacherHours.TryGetValue(tid, out var th) ? th : null;
+
+				// Оклад. Строка создаётся только если оклад входит в модель.
+				if (wantsSalary && p.Rate is > 0m)
 				{
 					Upsert(db, index, period, p.PartyId, PayrollKinds.Base,
 						Prorate(p.Rate.Value, p.HireDate, period), null, ref created, ref updated);
 				}
 				else
 				{
-					skipped++;
+					// Пропуском считаем только реально недостающую ставку у той
+					// party, которой оклад положен по модели. Раньше здесь стоял
+					// безусловный skipped++, и восемь почасовых преподавателей
+					// попадали в счётчик как «без ставки», хотя у них оклада
+					// и не должно быть.
+					if (wantsSalary)
+					{
+						skipped++;
+					}
+
+					// Модель сменили на почасовую, а оклад в базе остался. Строка
+					// протухла и продолжит попадать в выплату, поэтому её нужно снять.
+					Retire(index, p.PartyId, PayrollKinds.Base, ref removed);
 				}
 
-				decimal? hours = p.TeacherId is int tid && teacherHours.TryGetValue(tid, out var th) ? th : null;
-				if (hours is > 0m && p.HourlyRate is > 0m)
+				// Часы. Преподаватель обязателен: без teacher_id часов не из чего взять.
+				if (wantsHours && p.TeacherId is not null && hours is > 0m && p.HourlyRate is > 0m)
 				{
 					var value = Math.Round(hours.Value * p.HourlyRate.Value, 2, MidpointRounding.AwayFromZero);
 					Upsert(db, index, period, p.PartyId, PayrollKinds.Hours, value, hours, ref created, ref updated);
+				}
+				else
+				{
+					// Аналогично окладу: почасовой сотрудник без преподавателя —
+					// это проблема, а бухгалтер без часов — норма. Считаем
+					// пропуском только когда часы положены, но платить нечем.
+					if (wantsHours && p.HourlyRate is not > 0m)
+					{
+						skipped++;
+					}
+
+					Retire(index, p.PartyId, PayrollKinds.Hours, ref removed);
 				}
 			}
 
@@ -315,9 +367,17 @@ namespace AcademyAgain.Services
 			await db.SaveChangesAsync();
 			await tx.CommitAsync();
 
-			var tail = skipped > 0 ? $", пропущено без ставки {skipped}" : string.Empty;
+			var parts = new List<string> { $"создано {created}", $"обновлено {updated}" };
+			if (skipped > 0)
+			{
+				parts.Add($"пропущено без ставки {skipped}");
+			}
+			if (removed > 0)
+			{
+				parts.Add($"снято устаревших {removed}");
+			}
 			return PayrollResult.Success(
-				$"{PayPeriod.Label(period)}: создано {created}, обновлено {updated}{tail}.");
+				$"{PayPeriod.Label(period)}: {string.Join(", ", parts)}.");
 		}
 
 		/// <summary>
@@ -545,8 +605,12 @@ namespace AcademyAgain.Services
 		/// чтобы изменение ставки не переписывало историю задним числом.
 		/// </summary>
 		public async Task<PayrollResult> UpdatePartyAsync(
-			int partyId, decimal? rate, decimal? hourlyRate, DateTime? hireDate)
+			int partyId, int payModel, decimal? rate, decimal? hourlyRate, DateTime? hireDate)
 		{
+			if (!PayrollPayModels.IsValid(payModel))
+			{
+				return PayrollResult.Fail("Модель оплаты не распознана. Допустимо: 1 оклад, 2 почасовая, 3 оклад и часы.");
+			}
 			if (rate is < 0m)
 			{
 				return PayrollResult.Fail("Оклад не может быть отрицательным.");
@@ -565,7 +629,8 @@ namespace AcademyAgain.Services
 				return PayrollResult.Fail("Плательщик не найден.");
 			}
 
-			var before = Format(party.rate, party.hourly_rate, party.hire_date);
+			var before = Format(party.pay_model, party.rate, party.hourly_rate, party.hire_date);
+			party.pay_model = payModel;
 			party.rate = rate;
 			party.hourly_rate = hourlyRate;
 			party.hire_date = hireDate;
@@ -573,17 +638,97 @@ namespace AcademyAgain.Services
 			await db.SaveChangesAsync();
 			await audit.LogAsync(db, await audit.ResolveUserIdAsync(),
 				"payroll.party.update", "PayrollParty", partyId.ToString(),
-				oldValue: before, newValue: Format(rate, hourlyRate, hireDate));
+				oldValue: before, newValue: Format(payModel, rate, hourlyRate, hireDate));
 			await db.SaveChangesAsync();
 			await tx.CommitAsync();
 
-			return PayrollResult.Success($"Ставки сохранены: {Format(rate, hourlyRate, hireDate)}.");
+			return PayrollResult.Success($"Ставки сохранены: {Format(payModel, rate, hourlyRate, hireDate)}.");
 		}
 
-		private static string Format(decimal? rate, decimal? hourlyRate, DateTime? hireDate)
-			=> $"оклад {(rate is null ? "не задан" : rate.Value.ToString("N2"))}, "
+		/// <summary>
+		/// Массовое сохранение ставок. Одна транзакция на весь список, а не по
+		/// строке: при семнадцати плательщиках это разница между «сохранилось
+		/// целиком» и «половина таблицы применена, остальное нет».
+		/// </summary>
+		public async Task<PayrollResult> UpdateAllPartiesAsync(IReadOnlyList<PartyRateDraft> drafts)
+		{
+			if (drafts.Count == 0)
+			{
+				return PayrollResult.Fail("Нет изменений для сохранения.");
+			}
+
+			foreach (var d in drafts)
+			{
+				if (!PayrollPayModels.IsValid(d.PayModel))
+				{
+					return PayrollResult.Fail($"Плательщик {d.PartyId}: модель оплаты не распознана.");
+				}
+				if (d.Rate is < 0m || d.HourlyRate is < 0m)
+				{
+					return PayrollResult.Fail($"Плательщик {d.PartyId}: ставка не может быть отрицательной.");
+				}
+			}
+
+			await using var db = await dbFactory.CreateDbContextAsync();
+			await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+
+			var changed = 0;
+			foreach (var d in drafts)
+			{
+				var party = await db.PayrollParties.FirstOrDefaultAsync(p => p.party_id == d.PartyId);
+				if (party is null)
+				{
+					return PayrollResult.Fail($"Плательщик {d.PartyId} не найден. Ничего не сохранено.");
+				}
+
+				// Пишем только реально изменившиеся строки. Иначе каждый клик по
+				// «Сохранить все» засорял бы историю семнадцатью одинаковыми
+				// записями, а по ней потом ищут, кто и когда поменял ставку.
+				if (party.pay_model == d.PayModel
+					&& party.rate == d.Rate
+					&& party.hourly_rate == d.HourlyRate
+					&& party.hire_date == d.HireDate)
+				{
+					continue;
+				}
+
+				var before = Format(party.pay_model, party.rate, party.hourly_rate, party.hire_date);
+				party.pay_model = d.PayModel;
+				party.rate = d.Rate;
+				party.hourly_rate = d.HourlyRate;
+				party.hire_date = d.HireDate;
+
+				await audit.LogAsync(db, await audit.ResolveUserIdAsync(),
+					"payroll.party.update", "PayrollParty", d.PartyId.ToString(),
+					oldValue: before, newValue: Format(d.PayModel, d.Rate, d.HourlyRate, d.HireDate));
+				changed++;
+			}
+
+			if (changed == 0)
+			{
+				await tx.RollbackAsync();
+				return PayrollResult.Success("Изменений не было.");
+			}
+
+			await db.SaveChangesAsync();
+			await tx.CommitAsync();
+
+			return PayrollResult.Success($"Ставки сохранены: изменено {changed} из {drafts.Count}.");
+		}
+
+		private static string Format(int payModel, decimal? rate, decimal? hourlyRate, DateTime? hireDate)
+			=> $"модель {PayrollPayModels.LabelFor(PayrollPayModels.Normalize(payModel))}, "
+				+ $"оклад {(rate is null ? "не задан" : rate.Value.ToString("N2"))}, "
 				+ $"почасовая {(hourlyRate is null ? "не задана" : hourlyRate.Value.ToString("N2"))}, "
 				+ $"приём {(hireDate is DateTime d ? d.ToString("dd.MM.yyyy") : "не указан")}";
+
+		/// <summary>Черновик правки ставок для массового сохранения.</summary>
+		public sealed record PartyRateDraft(
+			int PartyId,
+			int PayModel,
+			decimal? Rate,
+			decimal? HourlyRate,
+			DateTime? HireDate);
 
 		/// <summary>
 		/// Оклад за месяц пропорционально отработанному времени.
@@ -638,6 +783,49 @@ namespace AcademyAgain.Services
 		}
 
 		/// <summary>
+		/// Часы проведённых занятий по преподавателю за месяц, для дашборда
+		/// работодателя. Обёртка над приватной загрузкой: дашборд показывает
+		/// часы без загрузки целого расчётного листа.
+		/// </summary>
+		public async Task<Dictionary<int, decimal>> GetTeacherHoursAsync(IReadOnlyList<int> teacherIds, DateTime period)
+		{
+			await using var db = await dbFactory.CreateDbContextAsync();
+			return await LoadTeacherHoursAsync(db, teacherIds, PayPeriod.MonthStart(period));
+		}
+
+		/// <summary>
+		/// Снимает автоматическое начисление, которое больше не применяется.
+		/// Нужно при смене модели оплаты: строка «Оклад» у почасового плательщика
+		/// иначе осталась бы в выплате навсегда, потому что Upsert только
+		/// добавляет и обновляет, но никогда не удаляет.
+		///
+		/// Не трогает выплаченное и утверждённое. Период утверждён целиком раньше
+		/// по проверке выше, поэтому достаточно не трогать оплаченные строки:
+		/// снятие оплаченного — это отмена факта выдачи денег, а не исправление
+		/// расчёта.
+		/// </summary>
+		private static void Retire(
+			Dictionary<(int PartyId, int Kind), Salary> index,
+			int partyId,
+			int kind,
+			ref int removed)
+		{
+			if (!index.TryGetValue((partyId, kind), out var entity))
+			{
+				return;
+			}
+			if (entity.received)
+			{
+				return;
+			}
+
+			// Мягкое удаление, а не физическое: период может быть утверждён
+			// позже, и его история должна остаться читаемой.
+			entity.is_deleted = true;
+			removed++;
+		}
+
+		/// <summary>
 		/// Создаёт автоматическое начисление или перезаписывает существующее.
 		/// Перезапись сбрасывает отметку о выплате: сумма изменилась, значит
 		/// прежняя выплата больше не подтверждает новую.
@@ -659,6 +847,12 @@ namespace AcademyAgain.Services
 				entity.hours = hours;
 				entity.received = false;
 				entity.paid_at = null;
+				// Строка могла быть снята Retire в этом же проходе или в
+				// прошлом месяце, если модель тогда переключали туда-сюда.
+				// Без этого оживления она осталась бы скрытой от выплаты,
+				// а бухгалтер увидел бы «создано 0, обновлено 1» при нуле
+				// в отчёте.
+				entity.is_deleted = false;
 				updated++;
 				return;
 			}
@@ -676,12 +870,13 @@ namespace AcademyAgain.Services
 			created++;
 		}
 
-		private sealed record PartyInfo(
-			int PartyId,
-			int? TeacherId,
-			int RoleId,
-			DateTime? HireDate,
-			decimal? Rate,
-			decimal? HourlyRate);
+	private sealed record PartyInfo(
+		int PartyId,
+		int? TeacherId,
+		int RoleId,
+		DateTime? HireDate,
+		decimal? Rate,
+		decimal? HourlyRate,
+		int PayModel);
 	}
 }

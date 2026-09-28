@@ -1,0 +1,234 @@
+@page "/employer/substitutions"
+@attribute [Authorize(Policy = "EmployerOps")]
+@rendermode InteractiveServer
+@using Microsoft.EntityFrameworkCore
+@using AcademyAgain.Models
+@using AcademyAgain.Helpers
+@inject IDbContextFactory<AcademyAgainContext> DbFactory
+@inject AuditLogger Audit
+
+<PageTitle>Замены преподавателей</PageTitle>
+
+<div class="list-header">
+    <h1>Замены преподавателей</h1>
+    <div class="list-actions">
+        <a class="btn btn-outline-secondary" href="employer">Панель работодателя</a>
+    </div>
+</div>
+
+@if (Message is not null)
+{
+    <div class="alert alert-success">@Message</div>
+}
+@if (Error is not null)
+{
+    <div class="alert alert-danger">@Error</div>
+}
+
+<div class="filter-bar d-flex flex-wrap align-items-center gap-2 mb-3">
+    <span class="filter-label">Период:</span>
+    <input type="date" class="form-control form-control-sm" style="max-width:160px" @bind="FromDate" @bind:after="Apply" />
+    <span class="filter-label">—</span>
+    <input type="date" class="form-control form-control-sm" style="max-width:160px" @bind="ToDate" @bind:after="Apply" />
+    <span class="filter-divider"></span>
+    <select class="form-select form-select-sm filter-select" @bind="TeacherFilter" @bind:after="Apply">
+        <option value="0">Все преподаватели</option>
+        @foreach (var t in Teachers)
+        {
+            <option value="@t.Key">@t.Value</option>
+        }
+    </select>
+    <span class="filter-divider"></span>
+    <span class="text-secondary small">
+        Замена меняет только преподавателя. Дата, группа и дисциплина сохраняются.
+        В списке только свободные на это время преподаватели — без пересечений
+        с собственной нагрузкой и занятиями группы.
+    </span>
+</div>
+
+<div class="filter-bar d-flex flex-wrap align-items-center gap-2 mb-3">
+    <span class="filter-label">Причина замены:</span>
+    <input type="text" class="form-control form-control-sm" style="max-width:340px"
+           placeholder="Например: преподаватель заболел (записывается в журнал аудита)"
+           @bind="Reason" />
+</div>
+
+@if (!Ready)
+{
+    <p class="text-secondary">Загрузка…</p>
+}
+else if (Rows.Count == 0)
+{
+    <EmptyState Title="Нет занятий за период" Message="Занятия из расписания появятся здесь." />
+}
+else
+{
+    <table class="table context-table">
+        <thead>
+            <tr>
+                <th>Дата</th>
+                <th>Время</th>
+                <th>Группа</th>
+                <th>Дисциплина</th>
+                <th>Преподаватель</th>
+                <th>Проведёт замену</th>
+                <th style="width:150px"></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in Rows)
+            {
+                <tr>
+                    <td>@(row.Date?.ToString("dd.MM.yyyy") ?? "—")</td>
+                    <td>@(row.Time?.ToString(@"hh\:mm") ?? "—")</td>
+                    <td>@GroupName(row.Group)</td>
+                    <td>@DisciplineName(row.Discipline)</td>
+                    <td>@TeacherName(row.Teacher)</td>
+                    <td>
+                        @if (row.AvailableTeachers.Count == 0)
+                        {
+                            <span class="text-secondary">нет свободных</span>
+                        }
+                        else
+                        {
+                            <select class="form-select form-select-sm" style="min-width:180px"
+                                    value="@row.SelectedTeacher" @onchange="(e) => OnSelectTeacher(row, e)">
+                                <option value="0">— не выбран —</option>
+                                @foreach (var opt in row.AvailableTeachers)
+                                {
+                                    <option value="@opt">@TeacherName(opt)</option>
+                                }
+                            </select>
+                        }
+                    </td>
+                    <td>
+                        <button type="button" class="btn btn-sm btn-primary"
+                                @onclick="() => ApplyAsync(row)">
+                            Назначить
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private sealed record SubstitutionRow(
+        long LessonId, DateTime? Date, TimeSpan? Time, int Group, int Discipline, int Teacher,
+        int SelectedTeacher, IReadOnlyList<int> AvailableTeachers);
+
+    private bool Ready;
+    private DateTime FromDate = DateTime.Today;
+    private DateTime ToDate = DateTime.Today.AddDays(7);
+    private int TeacherFilter;
+    private string Reason = string.Empty;
+    private string? Message;
+    private string? Error;
+
+    private List<SubstitutionRow> Rows = new();
+    private Dictionary<int, string> Groups = new();
+    private Dictionary<int, string> Disciplines = new();
+    private Dictionary<int, string> Teachers = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var context = DbFactory.CreateDbContext();
+        Groups = (await context.Groups.AsNoTracking().OrderBy(g => g.group_name).ToListAsync())
+            .ToDictionary(g => g.group_id, g => g.group_name ?? $"№{g.group_id}");
+        Disciplines = (await context.Disciplines.AsNoTracking().OrderBy(d => d.discipline_name).ToListAsync())
+            .ToDictionary(d => d.discipline_id, d => d.discipline_name ?? $"№{d.discipline_id}");
+        Teachers = (await context.Teachers.AsNoTracking().OrderBy(t => t.last_name).ToListAsync())
+            .ToDictionary(t => t.teacher_id, t => TeacherFullName(t));
+        await Apply();
+    }
+
+    private async Task Apply()
+    {
+        await using var context = DbFactory.CreateDbContext();
+        var from = FromDate.Date;
+        var to = ToDate.Date;
+        var schedule = await context.Schedule.AsNoTracking()
+            .Where(s => (TeacherFilter == 0 || s.teacher == TeacherFilter)
+                && s.date.HasValue
+                && s.date.Value.Date >= from
+                && s.date.Value.Date <= to)
+            .OrderBy(s => s.date)
+            .ThenBy(s => s.time)
+            .ToListAsync();
+
+        Rows = new List<SubstitutionRow>();
+        foreach (var s in schedule)
+        {
+            var available = Teachers.Keys
+                .Where(tid => tid != s.teacher
+                    && ScheduleConflictChecker.FindConflicts(
+                        context, s.date, s.time, s.duration_min, s.group, tid, s.lesson_id).Count == 0)
+                .ToList();
+            Rows.Add(new SubstitutionRow(
+                s.lesson_id, s.date, s.time, s.group, s.discipline, s.teacher,
+                0, available));
+        }
+
+        Ready = true;
+    }
+
+    private void OnSelectTeacher(SubstitutionRow row, ChangeEventArgs e)
+    {
+        int.TryParse(e.Value?.ToString(), out var selected);
+        Rows = Rows.Select(r => r.LessonId == row.LessonId
+                ? r with { SelectedTeacher = selected }
+                : r)
+            .ToList();
+    }
+
+    private async Task ApplyAsync(SubstitutionRow row)
+    {
+        Message = null;
+        Error = null;
+        if (row.SelectedTeacher == 0)
+        {
+            Error = "Выберите преподавателя, который проведёт замену.";
+            return;
+        }
+
+        await using var context = DbFactory.CreateDbContext();
+        var lesson = await context.Schedule.FirstOrDefaultAsync(s => s.lesson_id == row.LessonId);
+        if (lesson is null)
+        {
+            Error = "Занятие не найдено.";
+            await Apply();
+            return;
+        }
+
+        var oldTeacher = lesson.teacher;
+        var conflicts = ScheduleConflictChecker.FindConflicts(
+            context, lesson.date, lesson.time, lesson.duration_min, lesson.group,
+            row.SelectedTeacher, lesson.lesson_id);
+        if (conflicts.Count > 0)
+        {
+            Error = "Выбрать этого преподавателя нельзя: " + string.Join(" ", conflicts);
+            return;
+        }
+
+        lesson.teacher = row.SelectedTeacher;
+        await context.SaveChangesAsync();
+        var note = string.IsNullOrWhiteSpace(Reason) ? null : $"причина: {Reason.Trim()}";
+        await Audit.LogAsync(context, await Audit.ResolveUserIdAsync(),
+            "schedule.substitute", "Schedule", lesson.lesson_id.ToString(),
+            oldValue: $"преподаватель {TeacherName(oldTeacher)}",
+            newValue: $"преподаватель {TeacherName(lesson.teacher)}" + (note is null ? "" : $", {note}"));
+        await context.SaveChangesAsync();
+
+        Reason = string.Empty;
+        await Apply();
+        Message = "Занятие передано другому преподавателю.";
+    }
+
+    private static string TeacherFullName(Teacher t)
+        => string.Join(" ", new[] { t.last_name, t.first_name, t.middle_name }.Where(p => !string.IsNullOrWhiteSpace(p)));
+
+    private string GroupName(int id) => Groups.TryGetValue(id, out var name) ? name : $"№{id}";
+    private string DisciplineName(int id) => Disciplines.TryGetValue(id, out var name) ? name : $"№{id}";
+    private string TeacherName(int id) => Teachers.TryGetValue(id, out var name) ? name : $"№{id}";
+}

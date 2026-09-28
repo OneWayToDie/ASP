@@ -1,10 +1,11 @@
 @page "/admin/candidates"
-@attribute [Authorize(Policy = "ManageData")]
+@attribute [Authorize(Policy = "Recruiting")]
 @rendermode InteractiveServer
 @using Microsoft.EntityFrameworkCore
 @using System.Data
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
+@inject AuthenticationStateProvider Auth
 
 <PageTitle>Заявки абитуриентов</PageTitle>
 
@@ -136,15 +137,75 @@
                         <td>@row.VacancyTitle</td>
                         <td><span class="badge @StatusCss(row.Status)">@StatusText(row.Status)</span></td>
                         <td>
-                            @if (row.Status == 0)
-                            {
-                                <div class="d-flex gap-2 justify-content-end">
+                            <div class="d-flex gap-2 justify-content-end">
+                                <button type="button" class="btn btn-sm btn-outline-secondary"
+                                        @onclick="() => ToggleDetails(row.Id)">
+                                    @(ExpandedId == row.Id ? "Скрыть" : "Условия")
+                                </button>
+                                @if (row.Status == 0)
+                                {
                                     <button type="button" class="btn btn-sm btn-success" @onclick="() => ApproveWorkAsync(row)">Принять на работу</button>
                                     <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => RejectWorkAsync(row.Id)">Отклонить</button>
-                                </div>
-                            }
+                                }
+                            </div>
                         </td>
                     </tr>
+                    @if (ExpandedId == row.Id)
+                    {
+                        <tr>
+                            <td colspan="5">
+                                <div class="row g-3 py-1">
+                                    <div class="col-md-4">
+                                        <div class="text-secondary small">Модель оплаты</div>
+                                        <div>@PayrollPayModels.LabelFor(row.PayModel)</div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <div class="text-secondary small">График</div>
+                                        <div>@ScheduleText(row.ScheduleKind)</div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <div class="text-secondary small">Почта для связи</div>
+                                        <div>@(string.IsNullOrWhiteSpace(row.ApplyEmail) ? "—" : row.ApplyEmail)</div>
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(row.ScheduleNote))
+                                    {
+                                        <div class="col-12">
+                                            <div class="text-secondary small">График, уточнение</div>
+                                            <div>@row.ScheduleNote</div>
+                                        </div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(row.About))
+                                    {
+                                        <div class="col-md-6">
+                                            <div class="text-secondary small">О себе</div>
+                                            <div>@row.About</div>
+                                        </div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(row.TeachingExperience))
+                                    {
+                                        <div class="col-md-6">
+                                            <div class="text-secondary small">Опыт преподавания</div>
+                                            <div>@row.TeachingExperience</div>
+                                        </div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(row.PortfolioUrl))
+                                    {
+                                        <div class="col-md-6">
+                                            <div class="text-secondary small">Портфолио</div>
+                                            <a href="@row.PortfolioUrl" target="_blank" rel="noopener">@row.PortfolioUrl</a>
+                                        </div>
+                                    }
+                                    @if (CanSeePassport)
+                                    {
+                                        <div class="col-md-6">
+                                            <div class="text-secondary small">Паспорт</div>
+                                            <div>@PassportText(row)</div>
+                                        </div>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
                 }
             </tbody>
         </table>
@@ -208,6 +269,11 @@
     private List<AdmissionRow> AllAdmissions = new();
     private Dictionary<int, DateTime> TrainBirth = new();
 
+    private int? ExpandedId;
+    private bool CanSeePassport;
+
+    private void ToggleDetails(int id) => ExpandedId = ExpandedId == id ? null : id;
+
     private string? Message;
     private string? Error;
 
@@ -221,11 +287,22 @@
         ShowProcessed ? AllAdmissions : AllAdmissions.Where(r => r.Status == 0);
 
     private sealed record TrainingRow(int Id, int CandidateUserId, string Username, string Name, string? Email, string? Contact, string TeacherName, int Status, DateTime? CreatedAt);
-    private sealed record WorkRow(int Id, int CandidateUserId, string Username, string Name, string? Email, string? Contact, string VacancyTitle, int Status, DateTime? CreatedAt);
+    private sealed record WorkRow(
+        int Id, int CandidateUserId, string Username, string Name, string? Email, string? Contact,
+        string VacancyTitle, int Status, DateTime? CreatedAt,
+        int PayModel, int ScheduleKind, string? ScheduleNote, string? About,
+        string? TeachingExperience, string? PortfolioUrl, string? ApplyEmail,
+        string? PassportSeries, string? PassportNumber, string? PassportIssuedBy,
+        DateTime? PassportDate);
     private sealed record AdmissionRow(int Id, string FullName, string Contact, string DirectionName, int Status, DateTime? CreatedAt);
 
     protected override async Task OnInitializedAsync()
-        => await ReloadAsync();
+    {
+        var authState = await Auth.GetAuthenticationStateAsync();
+        var roles = authState.User.FindAll(System.Security.Claims.ClaimTypes.Role).Select(c => c.Value).ToHashSet();
+        CanSeePassport = roles.Contains("admin") || roles.Contains("employer");
+        await ReloadAsync();
+    }
 
     private async Task ReloadAsync()
     {
@@ -250,7 +327,12 @@
         {
             users.TryGetValue(a.candidate_user_id, out var u);
             vacancies.TryGetValue(a.vacancy_id, out var v);
-            return new WorkRow(a.id, a.candidate_user_id, u?.username ?? $"#{a.candidate_user_id}", ComposeName(u), u?.email, u?.contact, v?.title ?? $"#{a.vacancy_id}", a.status, a.created_at);
+            return new WorkRow(
+                a.id, a.candidate_user_id, u?.username ?? $"#{a.candidate_user_id}", ComposeName(u), u?.email, u?.contact,
+                v?.title ?? $"#{a.vacancy_id}", a.status, a.created_at,
+                PayrollPayModels.Normalize(a.pay_model), a.schedule_kind, a.schedule_note, a.about,
+                a.teaching_experience, a.portfolio_url, a.email,
+                a.passport_series, a.passport_number, a.passport_issued_by, a.passport_date);
         }).ToList();
 
         var admissions = await context.AdmissionRequests.AsNoTracking().OrderByDescending(r => r.created_at).ToListAsync();
@@ -396,6 +478,7 @@
                             hire_date = DateTime.Today,
                             rate = null,
                             hourly_rate = null,
+                            pay_model = PayrollPayModels.Normalize(application.pay_model),
                             is_deleted = false
                         });
                     }
@@ -491,6 +574,30 @@
         2 => "Отклонено",
         _ => "Ожидает"
     };
+
+    private static string ScheduleText(int kind) => kind switch
+    {
+        1 => "2 на 2",
+        2 => "5 на 2",
+        3 => "смешанный",
+        _ => "график не указан"
+    };
+
+    private static string PassportText(WorkRow r)
+    {
+        var series = string.IsNullOrWhiteSpace(r.PassportSeries) ? "—" : r.PassportSeries.Trim();
+        var number = string.IsNullOrWhiteSpace(r.PassportNumber) ? "—" : r.PassportNumber.Trim();
+        var line = $"Серия {series}, номер {number}";
+        if (!string.IsNullOrWhiteSpace(r.PassportIssuedBy))
+        {
+            line += $", выдан {r.PassportIssuedBy.Trim()}";
+        }
+        if (r.PassportDate is DateTime issued)
+        {
+            line += $", дата выдачи {issued:dd.MM.yyyy}";
+        }
+        return line;
+    }
 
     private static string StatusCss(int status) => status switch
     {

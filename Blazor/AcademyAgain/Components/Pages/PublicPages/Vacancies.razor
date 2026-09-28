@@ -16,15 +16,6 @@
     <p class="page-subtitle">Работайте в академии — открытые вакансии для специалистов.</p>
 </div>
 
-@if (Message is not null)
-{
-    <div class="alert alert-success">@Message</div>
-}
-@if (Error is not null)
-{
-    <div class="alert alert-danger">@Error</div>
-}
-
 <div class="pub-cta">
     <div class="pub-cta-text">
         <h3>Ищете работу в академии?</h3>
@@ -80,7 +71,7 @@ else
                     }
                     else if (Role == "teacher_candidate")
                     {
-                        <button type="button" class="btn btn-primary" @onclick="() => ApplyAsync(v.VacancyId)">Откликнуться</button>
+                        <a class="btn btn-primary" href="@($"vacancies/{v.VacancyId}/apply")">Откликнуться</a>
                     }
                     else
                     {
@@ -98,8 +89,6 @@ else
     private List<VacancyRow> Rows = new();
     private HashSet<int> AppliedIds = new();
     private string Role = "";
-    private string? Message;
-    private string? Error;
 
     private bool DashboardRole => Role is "candidate" or "teacher_candidate" or "student" or "teacher" or "admin" or "moderator" or "support" or "accountant" or "marketing" or "tutor" or "engineer";
 
@@ -149,77 +138,6 @@ else
                 AppliedIds = ids.ToHashSet();
             }
         }
-    }
-
-    private async Task ApplyAsync(int vacancyId)
-    {
-        Message = null;
-        Error = null;
-        await using var context = DbFactory.CreateDbContext();
-
-        var me = await CurrentUserAsync(context);
-        if (me is null)
-        {
-            Navigation.NavigateTo("/login", forceLoad: true);
-            return;
-        }
-
-        if (me.role_id != 6)
-        {
-            Error = "Войдите под учётной записью соискателя.";
-            return;
-        }
-
-        var vacancyIsOpen = await context.Vacancies
-            .AsNoTracking()
-            .AnyAsync(v => v.vacancy_id == vacancyId && v.is_open);
-        if (!vacancyIsOpen)
-        {
-            Error = "Вакансия закрыта, новые отклики не принимаются";
-            await LoadAsync();
-            StateHasChanged();
-            return;
-        }
-
-        var exists = await context.VacancyApplications.AnyAsync(a => a.candidate_user_id == me.user_id && a.vacancy_id == vacancyId);
-        if (exists)
-        {
-            Error = "Вы уже откликнулись на эту вакансию.";
-            await LoadAsync();
-            StateHasChanged();
-            return;
-        }
-
-        try
-        {
-            context.VacancyApplications.Add(new VacancyApplication
-            {
-                candidate_user_id = me.user_id,
-                vacancy_id = vacancyId,
-                status = 0,
-                created_at = DateTime.Now,
-                is_deleted = false
-            });
-            await context.SaveChangesAsync();
-        }
-        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
-        {
-            Error = "Вы уже откликнулись на эту вакансию.";
-            await LoadAsync();
-            StateHasChanged();
-            return;
-        }
-        catch (DbUpdateException)
-        {
-            Error = "Не удалось отправить отклик. Попробуйте ещё раз.";
-            await LoadAsync();
-            StateHasChanged();
-            return;
-        }
-
-        Message = "Отклик отправлен. Статус можно отслеживать в кабинете соискателя.";
-        await LoadAsync();
-        StateHasChanged();
     }
 
     private string? Username;
