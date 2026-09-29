@@ -84,6 +84,16 @@ public class AcademyAgainContext(DbContextOptions<AcademyAgainContext> options) 
     { get; set; } = default!;
     public DbSet<AcademyAgain.Models.PayPeriod> PayPeriods
     { get; set; } = default!;
+    public DbSet<AcademyAgain.Models.Course> Courses
+    { get; set; } = default!;
+    public DbSet<AcademyAgain.Models.CourseDiscipline> CourseDisciplines
+    { get; set; } = default!;
+    public DbSet<AcademyAgain.Models.OrgSettings> OrgSettings
+    { get; set; } = default!;
+    public DbSet<AcademyAgain.Models.StudentInvoice> StudentInvoices
+    { get; set; } = default!;
+    public DbSet<AcademyAgain.Models.StudentPayment> StudentPayments
+    { get; set; } = default!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -220,6 +230,66 @@ public class AcademyAgainContext(DbContextOptions<AcademyAgainContext> options) 
 
         modelBuilder.Entity<AcademyAgain.Models.PayPeriod>()
             .HasQueryFilter(p => !p.is_deleted);
+
+        // Оплата обучения: курс, годовой счёт, платежи.
+        modelBuilder.Entity<AcademyAgain.Models.CourseDiscipline>()
+            .HasKey(c => new { c.course_id, c.discipline_id });
+        modelBuilder.Entity<AcademyAgain.Models.CourseDiscipline>()
+            .HasIndex(c => c.discipline_id);
+        modelBuilder.Entity<AcademyAgain.Models.CourseDiscipline>()
+            .HasQueryFilter(c => !c.is_deleted);
+
+        modelBuilder.Entity<AcademyAgain.Models.Course>()
+            .HasIndex(c => c.name)
+            .IsUnique()
+            .HasFilter("[is_deleted] = 0");
+        modelBuilder.Entity<AcademyAgain.Models.Course>()
+            .HasIndex(c => c.direction_id);
+        modelBuilder.Entity<AcademyAgain.Models.Course>()
+            .HasQueryFilter(c => !c.is_deleted);
+
+        // Реквизиты: одна строка, setting_id = 1.
+        modelBuilder.Entity<AcademyAgain.Models.OrgSettings>()
+            .ToTable(t => t.HasCheckConstraint(
+                "CK_OrgSettings_Singleton",
+                "[setting_id] = 1"));
+
+        // Один счёт на курс за год. Без индекса бухгалтер в два клика
+        // создаст два счёта и ученик увидит двойной долг.
+        modelBuilder.Entity<AcademyAgain.Models.StudentInvoice>()
+            .HasIndex(i => new { i.user_id, i.course_id, i.period })
+            .IsUnique()
+            .HasFilter("[is_deleted] = 0");
+        modelBuilder.Entity<AcademyAgain.Models.StudentInvoice>()
+            .HasIndex(i => i.user_id);
+        modelBuilder.Entity<AcademyAgain.Models.StudentInvoice>()
+            .HasIndex(i => i.status);
+        modelBuilder.Entity<AcademyAgain.Models.StudentInvoice>()
+            .HasQueryFilter(i => !i.is_deleted);
+        // В БД только три состояния. «Частично оплачен» вычисляется
+        // по сумме платежей и не хранится, иначе статус разойдётся с деньгами.
+        modelBuilder.Entity<AcademyAgain.Models.StudentInvoice>()
+            .ToTable(t => t.HasCheckConstraint(
+                "CK_StudentInvoice_Status",
+                "[status] BETWEEN 0 AND 2"));
+        modelBuilder.Entity<AcademyAgain.Models.StudentInvoice>()
+            .ToTable(t => t.HasCheckConstraint(
+                "CK_StudentInvoice_Period",
+                "DATEPART(MONTH, [period]) = 1 AND DATEPART(DAY, [period]) = 1"));
+
+        modelBuilder.Entity<AcademyAgain.Models.StudentPayment>()
+            .HasIndex(p => p.invoice_id);
+        modelBuilder.Entity<AcademyAgain.Models.StudentPayment>()
+            .HasQueryFilter(p => !p.is_deleted);
+        // Способ оплаты: 1 карта, 2 СБП, 3 наличные, 4 перевод.
+        modelBuilder.Entity<AcademyAgain.Models.StudentPayment>()
+            .ToTable(t => t.HasCheckConstraint(
+                "CK_StudentPayment_Method",
+                "[method] BETWEEN 1 AND 4"));
+        modelBuilder.Entity<AcademyAgain.Models.StudentPayment>()
+            .ToTable(t => t.HasCheckConstraint(
+                "CK_StudentPayment_Amount",
+                "[amount] > 0"));
     }
 
     #region Аудит (автоперехват SaveChanges)
@@ -238,6 +308,7 @@ public class AcademyAgainContext(DbContextOptions<AcademyAgainContext> options) 
         nameof(AcademyAgain.Models.User.role_id),
         nameof(AcademyAgain.Models.User.status),
         nameof(AcademyAgain.Models.User.hire_date),
+        nameof(AcademyAgain.Models.User.fire_date),
         nameof(AcademyAgain.Models.User.password_hash)
     };
 

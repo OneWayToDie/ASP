@@ -2,10 +2,11 @@
 @attribute [Authorize(Policy = "Recruiting")]
 @rendermode InteractiveServer
 @using Microsoft.EntityFrameworkCore
-@using System.Data
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
 @inject AuthenticationStateProvider Auth
+@inject CurrentUser Me
+@inject AcademyAgain.Services.VacancyService Vacancies
 
 <PageTitle>Заявки абитуриентов</PageTitle>
 
@@ -413,89 +414,17 @@
     {
         Message = null;
         Error = null;
-        await using var context = DbFactory.CreateDbContext();
         try
         {
-            await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-            var application = await context.VacancyApplications.FindAsync(row.Id);
-            var user = application is null
-                ? null
-                : await context.Users.FindAsync(application.candidate_user_id);
-            var vacancy = application is null
-                ? null
-                : await context.Vacancies.FindAsync(application.vacancy_id);
-            if (user is null || application is null || vacancy is null)
+            var actorId = await Me.GetIdAsync() ?? 0;
+            var result = await Vacancies.ApproveWorkAsync(actorId, row.Id);
+            if (result.Ok)
             {
-                Error = "Заявка, пользователь или вакансия не найдены.";
-            }
-            else if (application.status != 0)
-            {
-                Error = "Заявка уже обработана.";
+                Message = result.Message;
             }
             else
             {
-                var targetRoleId = vacancy.target_role_id ?? VacancyPosition.DefaultRoleId;
-                if (!VacancyPosition.FunnelRoleIds.Contains(targetRoleId))
-                {
-                    Error = "Для вакансии указана недопустимая должность.";
-                }
-                else
-                {
-                    int? teacherId = null;
-                    if (targetRoleId == 2)
-                    {
-                        var teacher = new Teacher
-                        {
-                            last_name = Limit(user.last_name, 50),
-                            first_name = Limit(user.first_name, 50),
-                            middle_name = Limit(user.middle_name, 50),
-                            email = Limit(user.email, 50),
-                            phone = Limit(user.contact, 16),
-                            work_since = DateTime.Today
-                        };
-                        context.Teachers.Add(teacher);
-                        await context.SaveChangesAsync();
-                        user.linked_id = teacher.teacher_id;
-                        teacherId = teacher.teacher_id;
-                    }
-
-                    user.role_id = targetRoleId;
-                    user.status = 1;
-                    application.status = 1;
-
-                    var alreadyParty = await context.PayrollParties
-                        .IgnoreQueryFilters()
-                        .AnyAsync(p => teacherId != null
-                            ? p.teacher_id == teacherId
-                            : p.user_id == user.user_id);
-                    if (!alreadyParty)
-                    {
-                        context.PayrollParties.Add(new PayrollParty
-                        {
-                            teacher_id = teacherId,
-                            user_id = teacherId is null ? user.user_id : null,
-                            role_id = targetRoleId,
-                            hire_date = DateTime.Today,
-                            rate = null,
-                            hourly_rate = null,
-                            pay_model = PayrollPayModels.Normalize(application.pay_model),
-                            is_deleted = false
-                        });
-                    }
-
-                    var otherApplications = await context.VacancyApplications
-                        .IgnoreQueryFilters()
-                        .Where(a => a.candidate_user_id == user.user_id && a.id != application.id && a.status == 0)
-                        .ToListAsync();
-                    foreach (var otherApplication in otherApplications)
-                    {
-                        otherApplication.status = 2;
-                    }
-
-                    await context.SaveChangesAsync();
-                    await transaction.CommitAsync();
-                    Message = $"Соискатель «{user.username}» принят на должность {VacancyPosition.LabelFor(targetRoleId)}";
-                }
+                Error = result.Message;
             }
         }
         catch (Exception)
@@ -510,18 +439,16 @@
     {
         Message = null;
         Error = null;
-        await using var context = DbFactory.CreateDbContext();
-        var application = await context.VacancyApplications.FindAsync(id);
-        if (application is null)
+        var actorId = await Me.GetIdAsync() ?? 0;
+        var result = await Vacancies.RejectWorkAsync(actorId, id);
+        if (result.Ok)
         {
-            Error = "Заявка не найдена.";
-            await ReloadAsync();
-            return;
+            Message = result.Message;
         }
-        application.status = 2;
-        application.is_deleted = true;
-        await context.SaveChangesAsync();
-        Message = "Заявка отклонена (перенесена в корзину).";
+        else
+        {
+            Error = result.Message;
+        }
         await ReloadAsync();
     }
 

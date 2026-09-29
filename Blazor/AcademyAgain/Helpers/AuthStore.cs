@@ -34,6 +34,33 @@ namespace AcademyAgain.Helpers
 				new AuthenticationProperties { IsPersistent = isPersistent });
 		}
 
+		/// <summary>
+		/// Жива ли ещё сессия пользователя. Общая точка отзыва доступа для
+		/// заблокированных и уволенных: у обоих status = 2, а различие
+		/// (fire_date) видно только администратору.
+		///
+		/// Нужен именно запрос к БД, а не разбор cookie: уволенный сохранял бы
+		/// в cookie старую роль и работал дальше до конца её жизни (12 часов).
+		/// Роль из claim обновляет только Home.razor, то есть при заходе
+		/// на главную, — до неё доступ оставался прежним.
+		/// </summary>
+		public static async Task<bool> IsAccessClosedAsync(
+			IDbContextFactory<AcademyAgainContext> dbFactory, string? username)
+		{
+			if (string.IsNullOrWhiteSpace(username))
+			{
+				return false;
+			}
+
+			await using var db = await dbFactory.CreateDbContextAsync();
+			var status = await db.Users.AsNoTracking()
+				.Where(u => u.username == username)
+				.Select(u => (int?)u.status)
+				.FirstOrDefaultAsync();
+
+			return status == 2;
+		}
+
 		public static string HashPassword(string password)
 		{
 			var salt = RandomNumberGenerator.GetBytes(16);

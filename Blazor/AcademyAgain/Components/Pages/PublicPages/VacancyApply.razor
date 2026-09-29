@@ -3,14 +3,13 @@
 @rendermode InteractiveServer
 @using System.ComponentModel.DataAnnotations
 @using Microsoft.EntityFrameworkCore
-@using Microsoft.Data.SqlClient
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
 @using AcademyAgain.Services
 @inject IDbContextFactory<AcademyAgainContext> DbFactory
 @inject NavigationManager Navigation
 @inject AuthenticationStateProvider Auth
-@inject AuditLogger Audit
+@inject AcademyAgain.Services.VacancyService Vacancies
 
 <PageTitle>Отклик на вакансию</PageTitle>
 
@@ -21,7 +20,17 @@
 
 @if (Error is not null)
 {
-    <div class="alert alert-danger">@Error</div>
+    if (VacancyUnavailable)
+    {
+        <div class="alert alert-danger">
+            <div>@Error</div>
+            <a class="alert-link" href="vacancies">К списку вакансий</a>
+        </div>
+    }
+    else
+    {
+        <div class="alert alert-danger">@Error</div>
+    }
 }
 @if (Message is not null)
 {
@@ -255,9 +264,9 @@ else
     private string? Message;
     private string? Error;
     private bool AlreadyApplied;
+    private bool VacancyUnavailable;
     private bool Busy;
     private int CandidateUserId;
-    private int CandidateRoleId;
 
     [CascadingParameter]
     private HttpContext? HttpContext { get; set; }
@@ -284,7 +293,6 @@ else
             }
 
             CandidateUserId = me.user_id;
-            CandidateRoleId = me.role_id;
 
             if (!isPost)
             {
@@ -320,8 +328,7 @@ else
             VacancyPosition.LabelFor(vacancy.target_role_id),
             vacancy.description);
 
-        AlreadyApplied = CandidateUserId > 0 && await db.VacancyApplications.AnyAsync(a =>
-            a.candidate_user_id == CandidateUserId && a.vacancy_id == VacancyId);
+        AlreadyApplied = await Vacancies.HasAppliedAsync(CandidateUserId, VacancyId);
 
         EditCtx = new EditContext(Model);
     }
@@ -330,42 +337,10 @@ else
     {
         Message = null;
         Error = null;
+        VacancyUnavailable = false;
 
         if (Busy)
         {
-            return;
-        }
-
-        await using var db = DbFactory.CreateDbContext();
-
-        if (CandidateRoleId != 6)
-        {
-            Error = "Войдите под учётной записью соискателя.";
-            return;
-        }
-
-        var isOpen = await db.Vacancies.AsNoTracking()
-            .AnyAsync(v => v.vacancy_id == VacancyId && v.is_open);
-        if (!isOpen)
-        {
-            Error = "Вакансия закрыта, новые отклики не принимаются.";
-            return;
-        }
-
-        if (Model.ScheduleKind == 3 && string.IsNullOrWhiteSpace(Model.ScheduleNote))
-        {
-            Error = "Опишите смешанный график или выберите другой вариант.";
-            return;
-        }
-
-        // Повторная отправка с той же страницы. Дубликат поймает и уникальный
-        // индекс, но тогда пользователь увидит ошибку ввода, а не понятное
-        // сообщение, поэтому проверяем явно.
-        if (await db.VacancyApplications.AnyAsync(a =>
-                a.candidate_user_id == CandidateUserId && a.vacancy_id == VacancyId))
-        {
-            AlreadyApplied = true;
-            Error = "Вы уже откликнулись на эту вакансию.";
             return;
         }
 
@@ -373,50 +348,33 @@ else
 
         try
         {
-            var application = new VacancyApplication
+            var result = await Vacancies.ApplyAsync(CandidateUserId, VacancyId, new VacancyApplicationDraft(
+                Model.Email,
+                Model.PayModel,
+                Model.ScheduleKind,
+                Model.ScheduleNote,
+                Model.About,
+                Model.TeachingExperience,
+                Model.PortfolioUrl,
+                Model.PassportSeries,
+                Model.PassportNumber,
+                Model.PassportIssuedBy,
+                Model.PassportDate,
+                Model.PersonalDataConsent));
+
+            if (result.Ok)
             {
-                candidate_user_id = CandidateUserId,
-                vacancy_id = VacancyId,
-                status = 0,
-                created_at = DateTime.Now,
-                is_deleted = false,
-                pay_model = PayrollPayModels.Normalize(Model.PayModel),
-                email = Model.Email?.Trim(),
-                schedule_kind = Model.ScheduleKind,
-                // Пояснение к графику имеет смысл только для смешанного.
-                // Иначе мусорная строка из восстановленной формы уехала бы в заявку.
-                schedule_note = Model.ScheduleKind == 3
-                    ? NullIfBlank(Model.ScheduleNote)
-                    : null,
-                about = NullIfBlank(Model.About),
-                teaching_experience = NullIfBlank(Model.TeachingExperience),
-                portfolio_url = NullIfBlank(Model.PortfolioUrl),
-                passport_series = Model.PassportSeries?.Trim(),
-                passport_number = Model.PassportNumber?.Trim(),
-                passport_issued_by = Model.PassportIssuedBy?.Trim(),
-                passport_date = Model.PassportDate?.Date,
-                personal_data_consent = Model.PersonalDataConsent
-            };
-
-            db.VacancyApplications.Add(application);
-            await db.SaveChangesAsync();
-
-            await Audit.LogAsync(db, CandidateUserId, "vacancy.apply", "Vacancy", VacancyId.ToString(),
-                newValue: $"заявка {application.id}, модель {PayrollPayModels.LabelFor(application.pay_model)}"
-                    + $", график {ScheduleText(application.schedule_kind)}"
-                    + $", согласие на обработку данных: {(application.personal_data_consent ? "да" : "нет")}");
-            await db.SaveChangesAsync();
-        }
-        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
-        {
-            // Гонка между нашей проверкой и вставкой: второй отклик успел
-            // сохраниться раньше, чем мы дошли до INSERT.
-            AlreadyApplied = true;
-            Error = "Вы уже откликнулись на эту вакансию.";
-        }
-        catch (DbUpdateException)
-        {
-            Error = "Не удалось отправить отклик. Попробуйте ещё раз.";
+                Message = result.Message;
+            }
+            else
+            {
+                Error = result.Message;
+                // Дубль и закрытая вакансия — это разные состояния страницы:
+                // в первом случае соискатель уже в спине откликов, во втором
+                // ссылка на вакансию ведёт в никуда.
+                AlreadyApplied = result.AlreadyApplied;
+                VacancyUnavailable = result.VacancyUnavailable;
+            }
         }
         finally
         {
@@ -428,15 +386,4 @@ else
             Navigation.NavigateTo("aspirant");
         }
     }
-
-    private static string? NullIfBlank(string? value)
-        => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-
-    private static string ScheduleText(int kind) => kind switch
-    {
-        1 => "2 на 2",
-        2 => "5 на 2",
-        3 => "смешанный",
-        _ => "не указан"
-    };
 }

@@ -172,7 +172,13 @@ INSERT INTO @backfill ([party_id], [pay_model], [rate], [hourly_rate], [hire_dat
 -- Плательщик из учебной таблицы не найден: нумерация party_id разошлась с
 -- планом. Молча пропустить нельзя — останется неизвестно, чью зарплату
 -- мы не заполнили и кому не посчитали часы.
-IF EXISTS (
+--
+-- Пустая таблица — не расхождение: на чистой установке преподавателей ещё
+-- нет (PayrollParty заполняется из Teachers и Users, а сидеры идут после
+-- миграций), и переносить нечего. Ставки новым плательщикам проставит
+-- бухгалтер. Проверка срабатывает только на частично заполненной базе.
+IF EXISTS (SELECT 1 FROM [PayrollParty])
+AND EXISTS (
     SELECT 1 FROM @backfill b
     WHERE NOT EXISTS (SELECT 1 FROM [PayrollParty] p WHERE p.[party_id] = b.[party_id])
 )

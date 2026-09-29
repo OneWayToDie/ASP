@@ -151,6 +151,56 @@ namespace AcademyAgain.Migrations
                     b.ToTable("CompleteDisciplines");
                 });
 
+            modelBuilder.Entity("AcademyAgain.Models.Course", b =>
+                {
+                    b.Property<int>("course_id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("course_id"));
+
+                    b.Property<byte>("direction_id")
+                        .HasColumnType("TINYINT");
+
+                    b.Property<bool>("is_deleted")
+                        .HasColumnType("BIT");
+
+                    b.Property<string>("name")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR(200)");
+
+                    b.Property<decimal>("price")
+                        .HasColumnType("DECIMAL(18,2)");
+
+                    b.HasKey("course_id");
+
+                    b.HasIndex("direction_id");
+
+                    b.HasIndex("name")
+                        .IsUnique()
+                        .HasFilter("[is_deleted] = 0");
+
+                    b.ToTable("Courses");
+                });
+
+            modelBuilder.Entity("AcademyAgain.Models.CourseDiscipline", b =>
+                {
+                    b.Property<int>("course_id")
+                        .HasColumnType("INT");
+
+                    b.Property<short>("discipline_id")
+                        .HasColumnType("SMALLINT");
+
+                    b.Property<bool>("is_deleted")
+                        .HasColumnType("BIT");
+
+                    b.HasKey("course_id", "discipline_id");
+
+                    b.HasIndex("discipline_id");
+
+                    b.ToTable("CourseDisciplines");
+                });
+
             modelBuilder.Entity("AcademyAgain.Models.DaysOFF", b =>
                 {
                     b.Property<DateTime>("date")
@@ -449,6 +499,46 @@ namespace AcademyAgain.Migrations
                     b.HasKey("news_id");
 
                     b.ToTable("News");
+                });
+
+            modelBuilder.Entity("AcademyAgain.Models.OrgSettings", b =>
+                {
+                    b.Property<byte>("setting_id")
+                        .HasColumnType("TINYINT");
+
+                    b.Property<string>("account")
+                        .HasColumnType("NVARCHAR(20)");
+
+                    b.Property<string>("address")
+                        .HasColumnType("NVARCHAR(300)");
+
+                    b.Property<string>("bank_name")
+                        .HasColumnType("NVARCHAR(150)");
+
+                    b.Property<string>("bik")
+                        .HasColumnType("NVARCHAR(20)");
+
+                    b.Property<string>("email")
+                        .HasColumnType("NVARCHAR(150)");
+
+                    b.Property<string>("inn")
+                        .HasColumnType("NVARCHAR(20)");
+
+                    b.Property<string>("kpp")
+                        .HasColumnType("NVARCHAR(20)");
+
+                    b.Property<string>("ogrn")
+                        .HasColumnType("NVARCHAR(20)");
+
+                    b.Property<string>("phone")
+                        .HasColumnType("NVARCHAR(50)");
+
+                    b.HasKey("setting_id");
+
+                    b.ToTable("OrgSettings", t =>
+                        {
+                            t.HasCheckConstraint("CK_OrgSettings_Singleton", "[setting_id] = 1");
+                        });
                 });
 
             modelBuilder.Entity("AcademyAgain.Models.PayPeriod", b =>
@@ -807,6 +897,91 @@ namespace AcademyAgain.Migrations
                     b.ToTable("Students");
                 });
 
+            modelBuilder.Entity("AcademyAgain.Models.StudentInvoice", b =>
+                {
+                    b.Property<int>("invoice_id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("invoice_id"));
+
+                    b.Property<decimal>("amount")
+                        .HasColumnType("DECIMAL(18,2)");
+
+                    b.Property<int>("course_id")
+                        .HasColumnType("INT");
+
+                    b.Property<DateTime>("created_at")
+                        .HasColumnType("DATETIME");
+
+                    b.Property<bool>("is_deleted")
+                        .HasColumnType("BIT");
+
+                    b.Property<DateTime>("period")
+                        .HasColumnType("DATE");
+
+                    b.Property<byte>("status")
+                        .HasColumnType("TINYINT");
+
+                    b.Property<int>("user_id")
+                        .HasColumnType("INT");
+
+                    b.HasKey("invoice_id");
+
+                    b.HasIndex("status");
+
+                    b.HasIndex("user_id");
+
+                    b.HasIndex("user_id", "course_id", "period")
+                        .IsUnique()
+                        .HasFilter("[is_deleted] = 0");
+
+                    b.ToTable("StudentInvoices", t =>
+                        {
+                            t.HasCheckConstraint("CK_StudentInvoice_Period", "DATEPART(MONTH, [period]) = 1 AND DATEPART(DAY, [period]) = 1");
+
+                            t.HasCheckConstraint("CK_StudentInvoice_Status", "[status] BETWEEN 0 AND 2");
+                        });
+                });
+
+            modelBuilder.Entity("AcademyAgain.Models.StudentPayment", b =>
+                {
+                    b.Property<int>("payment_id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("payment_id"));
+
+                    b.Property<decimal>("amount")
+                        .HasColumnType("DECIMAL(18,2)");
+
+                    b.Property<int>("invoice_id")
+                        .HasColumnType("INT");
+
+                    b.Property<bool>("is_deleted")
+                        .HasColumnType("BIT");
+
+                    b.Property<byte>("method")
+                        .HasColumnType("TINYINT");
+
+                    b.Property<DateTime>("paid_at")
+                        .HasColumnType("DATETIME");
+
+                    b.Property<string>("receipt_no")
+                        .HasColumnType("NVARCHAR(50)");
+
+                    b.HasKey("payment_id");
+
+                    b.HasIndex("invoice_id");
+
+                    b.ToTable("StudentPayments", t =>
+                        {
+                            t.HasCheckConstraint("CK_StudentPayment_Amount", "[amount] > 0");
+
+                            t.HasCheckConstraint("CK_StudentPayment_Method", "[method] BETWEEN 1 AND 4");
+                        });
+                });
+
             modelBuilder.Entity("AcademyAgain.Models.SupportBan", b =>
                 {
                     b.Property<int>("ban_id")
@@ -1013,6 +1188,12 @@ namespace AcademyAgain.Migrations
 
                     b.Property<string>("email")
                         .HasColumnType("NVARCHAR(100)");
+
+                    b.Property<DateTime?>("fire_date")
+                        .HasColumnType("DATE");
+
+                    b.Property<string>("fire_reason")
+                        .HasColumnType("NVARCHAR(500)");
 
                     b.Property<string>("first_name")
                         .IsRequired()

@@ -1,0 +1,273 @@
+@page "/tutor"
+@attribute [Authorize(Policy = "TutorAccess")]
+@rendermode InteractiveServer
+@using Microsoft.EntityFrameworkCore
+@using AcademyAgain.Models
+@inject IDbContextFactory<AcademyAgainContext> DbFactory
+
+<PageTitle>Кабинет куратора</PageTitle>
+
+<div class="list-header">
+    <h1>Кабинет куратора</h1>
+</div>
+
+@if (!Ready)
+{
+    <p class="text-secondary">Загрузка…</p>
+}
+else
+{
+    <div class="dashboard-stats">
+        <div class="stat-card">
+            <div class="stat-value">@Groups.Count</div>
+            <div class="stat-label">Групп в курировании</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">@TotalStudents</div>
+            <div class="stat-label">Студентов всего</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">@AvgAttendance%</div>
+            <div class="stat-label">Средняя посещаемость</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">@DebtorsCount</div>
+            <div class="stat-label">Должников</div>
+        </div>
+    </div>
+
+    <div class="table-card mb-3">
+        <h2>Группы</h2>
+        @if (GroupStats.Count == 0)
+        {
+            <EmptyState Title="Нет групп" Message="Группы появятся здесь." />
+        }
+        else
+        {
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Группа</th>
+                        <th>Студентов</th>
+                        <th>Посещаемость</th>
+                        <th>Должников</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var g in GroupStats)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@g.GroupName</td>
+                            <td>@g.StudentCount</td>
+                            <td>@g.AttendancePercent%</td>
+                            <td>@g.DebtorCount</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    <div class="table-card mb-3">
+        <h2>Должники</h2>
+        @if (Debtors.Count == 0)
+        {
+            <EmptyState Title="Нет должников" Message="Все студенты сдали все дисциплины." />
+        }
+        else
+        {
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Студент</th>
+                        <th>Группа</th>
+                        <th>Долги</th>
+                        <th>Посещаемость</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var d in Debtors)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@d.StudentName</td>
+                            <td>@d.GroupName</td>
+                            <td>@d.Debts</td>
+                            <td>@d.AttendancePercent%</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    <div class="table-card">
+        <h2>Средний балл по дисциплинам</h2>
+        @if (DisciplineGrades.Count == 0)
+        {
+            <EmptyState Title="Нет оценок" Message="Оценки появятся здесь." />
+        }
+        else
+        {
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Дисциплина</th>
+                        <th>Ср. балл (семестр)</th>
+                        <th>Ср. балл (экзамен)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var d in DisciplineGrades)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@d.DisciplineName</td>
+                            <td>@(d.AvgSemesterGrade?.ToString("N2") ?? "—")</td>
+                            <td>@(d.AvgExamGrade?.ToString("N2") ?? "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}
+
+@code {
+    private bool Ready;
+
+    private List<Group> Groups = new();
+    private int TotalStudents;
+    private string AvgAttendance = "—";
+    private int DebtorsCount;
+
+    private List<GroupStatRow> GroupStats = new();
+    private List<DebtorRow> Debtors = new();
+    private List<DisciplineGradeRow> DisciplineGrades = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        await using var context = DbFactory.CreateDbContext();
+
+        Groups = await context.Groups.AsNoTracking()
+            .OrderBy(g => g.group_name)
+            .ToListAsync();
+
+        var students = await context.Students.AsNoTracking()
+            .Where(s => !s.is_deleted)
+            .ToListAsync();
+
+        var attendances = await context.Attendance.AsNoTracking()
+            .ToListAsync();
+
+        var schedules = await context.Schedule.AsNoTracking()
+            .Where(s => s.spent)
+            .ToListAsync();
+
+        var grades = await context.Grades.AsNoTracking()
+            .Where(g => !g.is_deleted)
+            .ToListAsync();
+
+        var completeDisciplines = await context.CompleteDisciplines.AsNoTracking()
+            .ToListAsync();
+
+        var disciplines = await context.Disciplines.AsNoTracking()
+            .ToDictionaryAsync(d => d.discipline_id, d => d.discipline_name ?? $"№{d.discipline_id}");
+
+        TotalStudents = students.Count;
+
+        var allAttendancePercents = new List<double>();
+        var allDebtors = new List<DebtorRow>();
+
+        foreach (var group in Groups)
+        {
+            var groupStudents = students.Where(s => s.group == group.group_id).ToList();
+            var studentIds = groupStudents.Select(s => s.stud_id).ToHashSet();
+
+            var groupSchedules = schedules.Where(s => s.group == group.group_id).ToList();
+            var groupAttendances = attendances.Where(a => studentIds.Contains(a.student)).ToList();
+
+            var totalLessons = groupSchedules.Count;
+            var presentLessons = groupAttendances.Count(a => a.present);
+            var attendancePercent = totalLessons > 0
+                ? (int)((double)presentLessons / totalLessons * 100)
+                : 0;
+
+            allAttendancePercents.Add(attendancePercent);
+
+            var groupDebts = 0;
+            foreach (var student in groupStudents)
+            {
+                var completed = completeDisciplines
+                    .Where(c => c.group == group.group_id)
+                    .Select(c => c.discipline)
+                    .ToHashSet();
+
+                var studied = groupSchedules
+                    .Select(s => s.discipline)
+                    .Distinct()
+                    .ToHashSet();
+
+                var debts = studied.Count(d => !completed.Contains(d));
+
+                if (debts > 0)
+                {
+                    groupDebts++;
+                    allDebtors.Add(new DebtorRow(
+                        student.stud_id,
+                        $"{student.last_name} {student.first_name} {student.middle_name}".Trim(),
+                        group.group_name ?? $"№{group.group_id}",
+                        debts,
+                        attendancePercent
+                    ));
+                }
+            }
+
+            GroupStats.Add(new GroupStatRow(
+                group.group_id,
+                group.group_name ?? $"№{group.group_id}",
+                groupStudents.Count,
+                attendancePercent,
+                groupDebts
+            ));
+        }
+
+        AvgAttendance = allAttendancePercents.Count > 0
+            ? ((int)allAttendancePercents.Average()).ToString()
+            : "—";
+
+        DebtorsCount = allDebtors.Count;
+        Debtors = allDebtors.OrderByDescending(d => d.Debts).ToList();
+
+        var disciplineIds = schedules.Select(s => s.discipline).Distinct().ToList();
+        DisciplineGrades = disciplineIds.Select(dId =>
+        {
+            var lessonIds = schedules.Where(s => s.discipline == dId).Select(s => s.lesson_id).ToHashSet();
+            var discGrades = grades.Where(g => lessonIds.Contains(g.lesson)).ToList();
+
+            var semesterGrades = discGrades.Where(g => g.grade_1.HasValue).Select(g => g.grade_1!.Value).ToList();
+            var examGrades = discGrades.Where(g => g.grade_2.HasValue).Select(g => g.grade_2!.Value).ToList();
+
+            return new DisciplineGradeRow(
+                dId,
+                disciplines.GetValueOrDefault(dId, $"№{dId}"),
+                semesterGrades.Count > 0 ? semesterGrades.Average() : null,
+                examGrades.Count > 0 ? examGrades.Average() : null
+            );
+        }).ToList();
+
+        Ready = true;
+    }
+
+    private sealed record GroupStatRow(
+        int GroupId, string GroupName, int StudentCount, int AttendancePercent, int DebtorCount);
+
+    private sealed record DebtorRow(
+        int StudentId, string StudentName, string GroupName, int Debts, int AttendancePercent);
+
+    private sealed record DisciplineGradeRow(
+        int DisciplineId, string DisciplineName, double? AvgSemesterGrade, double? AvgExamGrade);
+}

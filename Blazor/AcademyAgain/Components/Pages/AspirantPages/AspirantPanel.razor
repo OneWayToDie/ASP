@@ -9,6 +9,7 @@
 @inject NavigationManager Navigation
 @inject AuthenticationStateProvider Auth
 @inject IJSRuntime JS
+@inject AcademyAgain.Services.VacancyService Vacancies
 
 <PageTitle>Кабинет соискателя</PageTitle>
 
@@ -43,6 +44,10 @@ else if (Ready)
     </div>
 
     <h2 class="section-title" id="applications">Мои отклики на вакансии</h2>
+    @if (CancelError is not null)
+    {
+        <div class="alert alert-danger">@CancelError</div>
+    }
     @if (Applications.Count == 0)
     {
         <EmptyState Title="Вы пока никуда не откликнулись"
@@ -185,6 +190,12 @@ else if (Ready)
     /// <summary>id отклика с раскрытыми подробностями, null — все свёрнуты.</summary>
     private int? ExpandedId;
 
+    /// <summary>
+    /// Отказ сервиса при отмене отклика. Страница молчала: чужая или уже
+    /// обработанная заявка просто не исчезала, и соискатель гадал почему.
+    /// </summary>
+    private string? CancelError;
+
     private void ToggleDetails(int id) => ExpandedId = ExpandedId == id ? null : id;
 
     [CascadingParameter]
@@ -272,6 +283,8 @@ else if (Ready)
         var ok = await JS.InvokeAsync<bool>("confirm", "Отменить отклик? После отмены вы сможете откликнуться заново.");
         if (!ok) return;
 
+        CancelError = null;
+
         var authState = await Auth.GetAuthenticationStateAsync();
         var currentName = authState.User.Identity?.Name;
         await using var context = DbFactory.CreateDbContext();
@@ -284,12 +297,10 @@ else if (Ready)
             return;
         }
 
-        var row = await context.VacancyApplications
-            .FirstOrDefaultAsync(a => a.id == applicationId && a.candidate_user_id == me.user_id && a.status == 0);
-        if (row is not null)
+        var result = await Vacancies.CancelAsync(me.user_id, applicationId);
+        if (!result.Ok)
         {
-            context.VacancyApplications.Remove(row);
-            await context.SaveChangesAsync();
+            CancelError = result.Message;
         }
 
         await LoadDataAsync(context, me.username, me);

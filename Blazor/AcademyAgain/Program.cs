@@ -19,6 +19,9 @@ builder.Services.AddScoped<AcademyAgain.Helpers.IEmailSender, AcademyAgain.Helpe
 builder.Services.AddScoped<AcademyAgain.Helpers.EmailVerificationService>();
 builder.Services.AddScoped<AcademyAgain.Services.SessionAdmissionService>();
 builder.Services.AddScoped<AcademyAgain.Services.PayrollService>();
+builder.Services.AddScoped<AcademyAgain.Services.StudentPaymentService>();
+builder.Services.AddScoped<AcademyAgain.Services.VacancyService>();
+builder.Services.AddScoped<AcademyAgain.Services.DismissalService>();
 builder.Services.AddScoped<AcademyAgain.Helpers.CurrentUser>();
 builder.Services.AddScoped<AcademyAgain.Helpers.AuditLogger>();
 builder.Services.AddSingleton<AcademyAgain.Helpers.RateLimiter>();
@@ -32,6 +35,26 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.AccessDeniedPath = "/403";
         options.ExpireTimeSpan = TimeSpan.FromHours(12);
         options.SlidingExpiration = true;
+        options.Events = new CookieAuthenticationEvents
+        {
+            // Отзыв доступа без смены пароля. Cookie хранит роль на 12 часов,
+            // поэтому блокировка и увольнение иначе вступали бы в силу только
+            // со следующего входа. Один запрос в БД на авторизованный запрос —
+            // плата за то, что «Заблокировать» значит «заблокировать сейчас».
+            OnValidatePrincipal = async context =>
+            {
+                var dbFactory = context.HttpContext.RequestServices
+                    .GetRequiredService<IDbContextFactory<AcademyAgainContext>>();
+                var username = context.Principal?.Identity?.Name;
+
+                if (await AuthStore.IsAccessClosedAsync(dbFactory, username))
+                {
+                    // RejectPrincipal убирает пользователя из текущего запроса:
+                    // [Authorize] увидит анонима и отправит на /login.
+                    context.RejectPrincipal();
+                }
+            }
+        };
     });
 builder.Services.AddAuthorization(options =>
 {
@@ -40,6 +63,8 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("EmployerOps", policy => policy.RequireRole("admin", "employer"));
     options.AddPolicy("TeacherLoadAccess", policy => policy.RequireRole("admin", "moderator", "teacher", "employer"));
     options.AddPolicy("Teaching", policy => policy.RequireRole("admin", "moderator", "teacher"));
+    options.AddPolicy("MarketingAccess", policy => policy.RequireRole("admin", "marketing"));
+    options.AddPolicy("TutorAccess", policy => policy.RequireRole("admin", "tutor"));
     options.AddPolicy("AdminOnly", policy => policy.RequireRole("admin"));
     options.AddPolicy("SupportOnly", policy => policy.RequireRole("admin", "moderator", "support"));
     options.AddPolicy("PlatformOps", policy => policy.RequireRole("admin", "engineer"));
@@ -61,6 +86,7 @@ await using (var scope = app.Services.CreateAsyncScope())
     await SupportSeeder.SeedAsync(db);
 await DemoAccountsSeeder.SeedAsync(db);
     await PraiseSeeder.SeedAsync(db);
+    await CourseSeeder.SeedAsync(db);
 }
 
 // Configure the HTTP request pipeline.

@@ -8,6 +8,19 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Тестовый проект лежит внутри папки приложения, поэтому его файлы
+         надо вычеркнуть из стандартных glob-ов, иначе они собираются дважды. -->
+    <Compile Remove="AcademyAgain.Tests\**" />
+    <Content Remove="AcademyAgain.Tests\**" />
+    <None Remove="AcademyAgain.Tests\**" />
+    <EmbeddedResource Remove="AcademyAgain.Tests\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AcademyAgain.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="ClosedXML" Version="0.105.1" />
     <PackageReference Include="MailKit" Version="4.18.0" />
     <PackageReference Include="Microsoft.AspNetCore.Components.QuickGrid.EntityFrameworkAdapter" Version="9.0.20" />

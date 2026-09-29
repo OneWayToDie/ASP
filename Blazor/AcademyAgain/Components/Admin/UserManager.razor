@@ -1,9 +1,12 @@
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
+@using AcademyAgain.Services
 @using Microsoft.AspNetCore.Components.Authorization
 @inject IDbContextFactory<AcademyAgainContext> DbFactory
 @inject AuthenticationStateProvider Auth
+@inject CurrentUser CurrentUser
+@inject DismissalService Dismissals
 @inject IJSRuntime Js
 
 @if (IsAdmin)
@@ -85,11 +88,17 @@
                 <option value="0">Ожидает</option>
                 <option value="1">Активен</option>
                 <option value="2">Заблокирован</option>
+                <option value="3">Уволен</option>
             </select>
         </div>
     </div>
 
     <div class="text-secondary small mb-2">Найдено: @FilteredRows.Count</div>
+
+    @if (ActionMessage is not null)
+    {
+        <div class="alert @(ActionOk ? "alert-success" : "alert-danger") py-2">@ActionMessage</div>
+    }
 
     <table class="table context-table">
         <thead>
@@ -100,7 +109,7 @@
                 <th>Привязка</th>
                 <th>Статус</th>
                 <th>Новый пароль</th>
-                <th style="width:200px"></th>
+                <th style="width:250px"></th>
             </tr>
         </thead>
         <tbody>
@@ -154,7 +163,17 @@
                         }
                     </td>
                     <td>
-                        <span class="badge @StatusCss(row.Status)">@StatusText(row.Status)</span>
+                        <span class="badge @StatusCss(row)">@StatusText(row)</span>
+                        @if (row.FireDate is DateTime fired)
+                        {
+                            <div class="text-secondary small">
+                                уволен @fired.ToString("dd.MM.yyyy")
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(row.FireReason))
+                            {
+                                <div class="text-secondary small">@row.FireReason</div>
+                            }
+                        }
                     </td>
                     <td>
                         <input type="password" class="form-control form-control-sm" placeholder="••••••" @bind="PassEdit[row.Id]" />
@@ -166,6 +185,15 @@
                                 <button type="button" class="btn btn-sm btn-success" @onclick="() => SetStatusAsync(row.Id, 1)">Подтвердить</button>
                                 <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(row.Id)">Отклонить</button>
                             }
+                            else if (row.FireDate is not null)
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => SaveRowAsync(row.Id)">Сохранить</button>
+                                @* Уволенный остаётся соискателем, поэтому «Разблокировать»
+                                   возвращает ему вход без доступа к прежней должности.
+                                   Прежняя роль не восстанавливается: её назначают заново. *@
+                                <button type="button" class="btn btn-sm btn-outline-success" @onclick="() => SetStatusAsync(row.Id, 1)">Разблокировать</button>
+                                <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(row.Id)">Удалить</button>
+                            }
                             else
                             {
                                 <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => SaveRowAsync(row.Id)">Сохранить</button>
@@ -176,6 +204,10 @@
                                 else
                                 {
                                     <button type="button" class="btn btn-sm btn-outline-warning" @onclick="() => SetStatusAsync(row.Id, 2)">Заблокировать</button>
+                                }
+                                @if (DismissalService.IsDismissible(row.RoleId))
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => FireAsync(row.Id, row.Username)">Уволить</button>
                                 }
                                 <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(row.Id)">Удалить</button>
                             }
@@ -213,6 +245,9 @@
     private Dictionary<int, string> PassEdit = new();
     private Dictionary<int, int?> LinkEdit = new();
 
+    private string? ActionMessage;
+    private bool ActionOk = true;
+
     private IEnumerable<Role> SelectableRoles(int currentRoleId)
     {
         if (IsAdmin)
@@ -233,7 +268,12 @@
             }
             if (StatusFilter >= 0)
             {
-                query = query.Where(r => r.Status == StatusFilter);
+                // «Уволен» — это отдельный пункт фильтра, а не значение status:
+                // у него тот же код 2, что у блокировки, и в списке с обоими
+                // было бы не разобраться.
+                query = StatusFilter == 3
+                    ? query.Where(r => r.FireDate is not null)
+                    : query.Where(r => r.FireDate is null && r.Status == StatusFilter);
             }
             var term = Search.Trim();
             if (term.Length > 0)
@@ -248,7 +288,10 @@
         }
     }
 
-    private sealed record UserRow(int Id, string Username, string? LastName, string? FirstName, string? MiddleName, string? Email, string? Contact, int RoleId, int Status, int? LinkedId)
+    private sealed record UserRow(
+        int Id, string Username, string? LastName, string? FirstName, string? MiddleName,
+        string? Email, string? Contact, int RoleId, int Status, int? LinkedId,
+        DateTime? FireDate, string? FireReason)
     {
         public string DisplayName => string.Join(" ", new[] { LastName, FirstName, MiddleName }.Where(p => !string.IsNullOrWhiteSpace(p)));
     }
@@ -274,19 +317,23 @@
         _ => (roleId.ToString(), "text-bg-secondary")
     };
 
-    private static string StatusText(int status) => status switch
-    {
-        1 => "Активен",
-        2 => "Заблокирован",
-        _ => "Ожидает"
-    };
+    private static string StatusText(UserRow row) => row.FireDate is not null
+        ? "Уволен"
+        : row.Status switch
+        {
+            1 => "Активен",
+            2 => "Заблокирован",
+            _ => "Ожидает"
+        };
 
-    private static string StatusCss(int status) => status switch
-    {
-        1 => "text-bg-success",
-        2 => "text-bg-danger",
-        _ => "text-bg-secondary"
-    };
+    private static string StatusCss(UserRow row) => row.FireDate is not null
+        ? "text-bg-dark"
+        : row.Status switch
+        {
+            1 => "text-bg-success",
+            2 => "text-bg-danger",
+            _ => "text-bg-secondary"
+        };
 
     protected override async Task OnInitializedAsync()
         => await ReloadAsync();
@@ -301,7 +348,7 @@
         Students = await context.Students.OrderBy(s => s.last_name).ThenBy(s => s.first_name).ToListAsync();
         Teachers = await context.Teachers.OrderBy(t => t.last_name).ThenBy(t => t.first_name).ToListAsync();
         Rows = (await context.Users.OrderBy(u => u.username).ToListAsync())
-            .Select(u => new UserRow(u.user_id, u.username, u.last_name, u.first_name, u.middle_name, u.email, u.contact, u.role_id, u.status, u.linked_id))
+            .Select(u => new UserRow(u.user_id, u.username, u.last_name, u.first_name, u.middle_name, u.email, u.contact, u.role_id, u.status, u.linked_id, u.fire_date, u.fire_reason))
             .ToList();
         PassEdit = Rows.ToDictionary(r => r.Id, _ => string.Empty);
         RoleEdit.Clear();
@@ -414,8 +461,31 @@
         await ReloadAsync();
     }
 
-    private async Task DeleteAsync(int id)
+    /// <summary>
+    /// Увольнение. Причину спрашиваем через prompt: отдельное поле в строке
+    /// таблицы съедало бы место у роли и привязки, а причина нужна один раз.
+    /// Пустой ответ — отмена, ничего не меняется.
+    /// </summary>
+    private async Task FireAsync(int id, string username)
     {
+        ActionMessage = null;
+        var reason = await Js.InvokeAsync<string?>(
+            "prompt",
+            $"Причина увольнения «{username}»?",
+            string.Empty);
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            return;
+        }
+
+        var actorId = await CurrentUser.GetIdAsync();
+        var result = await Dismissals.DismissAsync(actorId ?? 0, id, reason);
+        ActionOk = result.Ok;
+        ActionMessage = result.Message;
+        await ReloadAsync();
+    }
+
+    private async Task DeleteAsync(int id)    {
         var authState = await Auth.GetAuthenticationStateAsync();
         var currentName = authState.User.Identity?.Name;
 

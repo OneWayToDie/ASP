@@ -49,6 +49,13 @@ namespace AcademyAgain.Models
 		[Column(TypeName = "DATE")]
 		public DateTime? hire_date { get; set; }
 
+		[DataType(DataType.Date)]
+		[Column(TypeName = "DATE")]
+		public DateTime? fire_date { get; set; }
+
+		[Column(TypeName = "NVARCHAR(500)")]
+		public string? fire_reason { get; set; }
+
 		[Column(TypeName = "IMAGE")]
 		public byte[]? photo { get; set; }
 

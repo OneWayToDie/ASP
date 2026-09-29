@@ -5,6 +5,7 @@
 @using AcademyAgain.Models
 @using AcademyAgain.Services
 @inject PayrollService PayrollSvc
+@inject StudentPaymentService PaymentsSvc
 @inject NavigationManager Navigation
 
 <PageTitle>Бухгалтерия</PageTitle>
@@ -16,8 +17,48 @@
         <input id="acc_period" type="month" class="form-control" style="max-width:180px"
                value="@PeriodInput" @onchange="OnPeriodChangedAsync" />
         <a class="btn btn-primary" href="@PayrollHref">Открыть расчёт зарплаты</a>
+        <a class="btn btn-outline-primary" href="@PaymentsHref">Оплата обучения</a>
     </div>
 </div>
+
+@if (TotalDebt > 0m || Debtors.Count > 0)
+{
+    <div class="table-card mb-3">
+        <h2>Задолженность студентов</h2>
+        <div class="dashboard-stats">
+            <div class="stat-card">
+                <div class="stat-value">@TotalDebt.ToString("N2")</div>
+                <div class="stat-label">Общий долг@(Year is int y ? $" за {y}" : "")</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value">@Debtors.Count</div>
+                <div class="stat-label">Студентов с долгом</div>
+            </div>
+        </div>
+        @if (Debtors.Count > 0)
+        {
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Студент</th>
+                        <th>Счетов</th>
+                        <th>Долг</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var d in Debtors)
+                    {
+                        <tr>
+                            <td>@d.StudentName</td>
+                            <td>@d.InvoicesCount</td>
+                            <td class="text-danger fw-semibold">@d.Debt.ToString("N2")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}
 
 @if (Sheet is null)
 {
@@ -158,7 +199,12 @@ else
     private DateTime Period = PayrollService.DefaultPeriod;
     private string PeriodInput = string.Empty;
 
+    private decimal TotalDebt;
+    private List<(string StudentName, decimal Debt, int InvoicesCount)> Debtors = new();
+    private int? Year = DateTime.Today.Year;
+
     private string PayrollHref => $"/admin/payroll?period={Period:yyyy-MM-dd}";
+    private string PaymentsHref => $"/admin/student-payments?year={Year}";
 
     protected override async Task OnInitializedAsync()
     {
@@ -176,6 +222,8 @@ else
     {
         Sheet = await PayrollSvc.GetSheetAsync(Period);
         PeriodInput = Period.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+        TotalDebt = await PaymentsSvc.GetTotalDebtAsync(Year);
+        Debtors = await PaymentsSvc.GetTopDebtorsAsync(Year);
     }
 
     private async Task OnPeriodChangedAsync()
