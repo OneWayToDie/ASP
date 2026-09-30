@@ -21,9 +21,9 @@
             <th>
                 @Html.DisplayNameFor(model => model.EnrollmentDate)
             </th>
-            <th>
+            @* <th>
                 @Html.DisplayNameFor(model => model.Enrollments)
-            </th>
+            </th> *@
             <th></th>
         </tr>
     </thead>
@@ -39,9 +39,9 @@
             <td>
                 @Html.DisplayFor(model => item.EnrollmentDate)
             </td>
-            <td>
+            @* <td>
                 @Html.DisplayFor(model => item.Enrollments)
-            </td>
+            </td> *@
             <td>
                 <a asp-action="Edit" asp-route-id="@item.ID">Edit</a> |
                 <a asp-action="Details" asp-route-id="@item.ID">Details</a> |
