@@ -2,10 +2,12 @@
 @attribute [Authorize(Policy = "AccountantPanel")]
 @rendermode InteractiveServer
 @using System.Globalization
+@using AcademyAgain.Helpers
 @using AcademyAgain.Models
 @using AcademyAgain.Services
 @inject PayrollService PayrollSvc
 @inject StudentPaymentService PaymentsSvc
+@inject PayrollPeriodMemory PeriodMemory
 @inject NavigationManager Navigation
 
 <PageTitle>Бухгалтерия</PageTitle>
@@ -22,6 +24,13 @@
         <a class="btn btn-outline-primary" href="@TeacherLoadHref">Нагрузка преподавателей</a>
     </div>
 </div>
+
+private string? Error;
+
+@if (Error is not null)
+{
+    <div class="alert alert-danger">@Error</div>
+}
 
 @if (TotalDebt > 0m || Debtors.Count > 0)
 {
@@ -232,49 +241,88 @@ else
     private PayrollSheet? Sheet;
     private DateTime Period = PayrollService.DefaultPeriod;
     private string PeriodInput = string.Empty;
+    private string? Error;
 
     private decimal TotalDebt;
     private List<(string StudentName, decimal Debt, int InvoicesCount)> Debtors = new();
     private List<PayrollDebtRow> Overpayments = new();
     private int? Year = DateTime.Today.Year;
 
-    private string PayrollHref => $"/admin/payroll?period={Period:yyyy-MM-dd}";
+    private string PayrollHref => $"/admin/payroll?{PayrollService.PeriodQueryKey}={PayrollService.FormatPeriod(Period)}";
     private string PaymentsHref => $"/admin/student-payments?year={Year}";
-    private string BankHref => $"/admin/payroll/bank?period={Period:yyyy-MM}";
-    private string TeacherLoadHref => $"/reports/teacher-load?period={Period:yyyy-MM-dd}";
+    private string BankHref => $"/admin/payroll/bank?{PayrollService.PeriodQueryKey}={PayrollService.FormatPeriod(Period)}";
+    private string TeacherLoadHref => $"/reports/teacher-load?{PayrollService.PeriodQueryKey}={PayrollService.FormatPeriod(Period)}";
 
     private static string MonthLabel(DateTime period)
         => PayPeriod.MonthStart(period).ToString("MMMM yyyy", CultureInfo.GetCultureInfo("ru-RU"));
 
     protected override async Task OnInitializedAsync()
     {
-        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query);
-        if (query.TryGetValue("period", out var raw)
-            && DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
-        {
-            Period = PayPeriod.MonthStart(parsed);
-        }
+        Period = ReadPeriod();
 
         await LoadAsync();
     }
 
+    /// <summary>
+    /// Месяц для первого показа: адрес важнее памяти, память важнее умолчания.
+    /// Правило общее - PayrollService.ResolvePeriod, чтобы сводка, расчёт и
+    /// банк не показывали разные месяцы в один и тот же день.
+    /// </summary>
+    private DateTime ReadPeriod()
+    {
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query);
+
+        var raw = query.TryGetValue(PayrollService.PeriodQueryKey, out var value)
+            ? value.ToString()
+            : null;
+
+        return PayrollService.ResolvePeriod(raw, PeriodMemory.Remembered);
+    }
+
+    /// <summary>
     private async Task LoadAsync()
     {
         Sheet = await PayrollSvc.GetSheetAsync(Period);
-        PeriodInput = Period.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+        PeriodInput = PayrollService.FormatPeriod(Period);
         TotalDebt = await PaymentsSvc.GetTotalDebtAsync(Year);
         Debtors = await PaymentsSvc.GetTopDebtorsAsync(Year);
         Overpayments = (await PayrollSvc.GetDebtsAsync()).ToList();
     }
 
-    private async Task OnPeriodChangedAsync()
+    private async Task OnPeriodChangedAsync(ChangeEventArgs e)
     {
-        if (DateTime.TryParseExact(PeriodInput, "yyyy-MM", CultureInfo.InvariantCulture,
-                DateTimeStyles.None, out var parsed))
+        Error = null;
+
+        // Значение берётся из события: поле одностороннее, без @bind, и в
+        // PeriodInput своё новое значение не попадает. Раньше читалось старое
+        // поле, разбор которого проходит успешно, — выбор месяца молча
+        // игнорировался, и бухгалтер оставался на прошлом месяце.
+        var parsed = PayrollService.ParsePeriod(e.Value?.ToString());
+        if (!parsed.Ok)
         {
-            Period = PayPeriod.MonthStart(parsed);
+            Error = parsed.Error;
+            // Иначе виджет оставил бы в себе месяц, которого в таблице нет.
+            PeriodInput = PayrollService.FormatPeriod(Period);
+            return;
         }
 
+        var month = PayPeriod.MonthStart(parsed.Period!.Value);
+        if (month == Period)
+        {
+            PeriodInput = PayrollService.FormatPeriod(month);
+            return;
+        }
+
+        Period = month;
+        PeriodInput = PayrollService.FormatPeriod(month);
+
+        // Сводка перечитывается здесь, а не по адресу: смена одного лишь query
+        // не перевызывает параметры компонента, поэтому адрес менялся, а
+        // цифры оставались от прошлого месяца.
         await LoadAsync();
+
+        await PeriodMemory.RememberAsync(month);
+
+        Navigation.NavigateTo(PayrollService.SetPeriodInUri(Navigation.Uri, month), replace: true);
     }
 }

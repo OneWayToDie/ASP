@@ -108,6 +108,26 @@
         },
     };
 
+    // Последний выбранный расчётный месяц. Cookie намеренно без httpOnly,
+    // как и у темы: значение и пишется, и читается из JS. Значение не
+    // кодируется - формат yyyy-MM безопасный, а разбирает его на сервере
+    // строгий PayrollService.ParsePeriod, который отсечёт и битое, и чужое.
+    window.AcademyPeriod = {
+        cookieName: 'academy_payroll_period',
+        remember(period) {
+            if (!period) return;
+            try {
+                document.cookie = `${this.cookieName}=${period}; path=/; max-age=31536000; SameSite=Lax`;
+            } catch { /* cookie запрещён - выбор месяца держится в текущей сессии */ }
+        },
+        get() {
+            try {
+                const match = document.cookie.match(/(?:^|;\s*)academy_payroll_period=([^;]*)/);
+                return match ? match[1] : null;
+            } catch { return null; }
+        },
+    };
+
     window.AcademyScroll = {
         to(id) {
             const el = document.getElementById(id);

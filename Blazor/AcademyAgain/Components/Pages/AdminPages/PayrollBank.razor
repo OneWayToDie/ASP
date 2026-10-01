@@ -7,6 +7,7 @@
 @using AcademyAgain.Models
 @using AcademyAgain.Services
 @inject PayrollService PayrollSvc
+@inject PayrollPeriodMemory PeriodMemory
 
 @*
     Фейковый банк: страница выплаты зарплаты.
@@ -454,32 +455,25 @@ else if (Editing is PayrollBankRow edit)
 
     protected override async Task OnInitializedAsync()
     {
-        ReadPeriodFromQuery();
+        Period = ReadPeriod();
+
         await LoadAsync();
     }
 
     /// <summary>
-    /// Месяц приходит в ссылке с расчётного листа, поэтому первый экран банка
-    /// открывается сразу на нужном периоде, а не на текущем месяце.
+    /// Месяц для первого показа: адрес важнее памяти, память важнее умолчания.
+    /// Правило общее - PayrollService.ResolvePeriod, чтобы страницы банка и
+    /// расчёта не показывали разные месяцы в один и тот же день.
     /// </summary>
-    private void ReadPeriodFromQuery()
+    private DateTime ReadPeriod()
     {
-        var query = Navigation.Uri;
-        var index = query.IndexOf("period=", StringComparison.OrdinalIgnoreCase);
-        if (index < 0)
-        {
-            return;
-        }
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query);
 
-        var raw = new string(query[(index + "period=".Length)..]
-            .TakeWhile(c => !char.IsWhiteSpace(c) && c != '&' && c != '#')
-            .ToArray());
+        var raw = query.TryGetValue(PayrollService.PeriodQueryKey, out var value)
+            ? value.ToString()
+            : null;
 
-        if (DateTime.TryParseExact(Uri.UnescapeDataString(raw), "yyyy-MM",
-                CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
-        {
-            Period = PayPeriod.MonthStart(parsed);
-        }
+        return PayrollService.ResolvePeriod(raw, PeriodMemory.Remembered);
     }
 
     private async Task LoadAsync()
@@ -488,25 +482,44 @@ else if (Editing is PayrollBankRow edit)
         Rows = await PayrollSvc.GetBankRowsAsync(Period);
         Debts = await PayrollSvc.GetDebtsAsync();
         Corrections = await PayrollSvc.GetCorrectionsAsync(Period);
-        PeriodInput = Period.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+        PeriodInput = PayrollService.FormatPeriod(Period);
     }
 
-    private async Task OnPeriodChangedAsync()
+    private async Task OnPeriodChangedAsync(ChangeEventArgs e)
     {
         Message = null;
         Error = null;
 
-        if (DateTime.TryParseExact(PeriodInput, "yyyy-MM", CultureInfo.InvariantCulture,
-                DateTimeStyles.None, out var parsed))
+        // Значение берётся из события: поле одностороннее, без @bind, и в
+        // PeriodInput своё новое значение не попадает. Раньше читалось старое
+        // поле, разбор которого проходил успешно, — выбор месяца молча терялся.
+        var parsed = PayrollService.ParsePeriod(e.Value?.ToString());
+        if (!parsed.Ok)
         {
-            Period = PayPeriod.MonthStart(parsed);
-        }
-        else
-        {
-            Error = "Не удалось разобрать месяц. Ожидается формат ГГГГ-ММ.";
+            Error = parsed.Error;
+            // Иначе виджет оставил бы в себе месяц, которого в таблице нет.
+            PeriodInput = PayrollService.FormatPeriod(Period);
+            return;
         }
 
+        var month = PayPeriod.MonthStart(parsed.Period!.Value);
+        if (month == Period)
+        {
+            PeriodInput = PayrollService.FormatPeriod(month);
+            return;
+        }
+
+        Period = month;
+        PeriodInput = PayrollService.FormatPeriod(month);
+
+        // Ведомость перечитывается здесь, а не по адресу: смена одного лишь
+        // query не перевызывает параметры компонента, поэтому адрес менялся на
+        // ?period=2026-10, а суммы оставались от прошлого месяца.
         await LoadAsync();
+
+        await PeriodMemory.RememberAsync(month);
+
+        Navigation.NavigateTo(PayrollService.SetPeriodInUri(Navigation.Uri, month), replace: true);
     }
 
     private void AskPay(PayrollBankRow row) => Pending = row;

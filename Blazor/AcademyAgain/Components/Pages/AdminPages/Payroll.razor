@@ -7,6 +7,7 @@
 @using AcademyAgain.Services
 @inject PayrollService PayrollSvc
 @inject CurrentUser CurrentUser
+@inject PayrollPeriodMemory PeriodMemory
 @inject NavigationManager Navigation
 
 <PageTitle>Расчёт зарплаты</PageTitle>
@@ -382,7 +383,7 @@ else
     /// в расчётном листе.
     /// </summary>
     private string BankLink
-        => $"admin/payroll/bank?period={Period:yyyy-MM}";
+        => $"admin/payroll/bank?{PayrollService.PeriodQueryKey}={PayrollService.FormatPeriod(Period)}";
 
     private readonly Dictionary<int, decimal> RowAmount = new();
     private readonly Dictionary<int, int> RowKind = new();
@@ -478,39 +479,82 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query);
-        if (query.TryGetValue("period", out var raw)
-            && DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
-        {
-            Period = PayPeriod.MonthStart(parsed);
-        }
+        Period = ReadPeriod();
 
         await LoadAsync();
+    }
+
+    /// <summary>
+    /// Месяц для первого показа: адрес важнее памяти, память важнее умолчания.
+    ///
+    /// Адрес — это то, что прислали: F5, расшаренная ссылка, кнопка «Банк».
+    /// Память — то, что бухгалтер выбрал пикером раньше: по меню страница
+    /// приходит без ?period=, и без памяти открывалась бы на сентябре, хотя
+    /// человек двадцать минут назад считал октябрь.
+    ///
+    /// Само правило живёт в PayrollService.ResolvePeriod, а не здесь: три
+    /// страницы решали это по-разному и разошлись.
+    /// </summary>
+    private DateTime ReadPeriod()
+    {
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query);
+
+        var raw = query.TryGetValue(PayrollService.PeriodQueryKey, out var value)
+            ? value.ToString()
+            : null;
+
+        return PayrollService.ResolvePeriod(raw, PeriodMemory.Remembered);
     }
 
     private async Task LoadAsync()
     {
         CanManage = await PayrollSvc.CanManageAsync();
         Sheet = await PayrollSvc.GetSheetAsync(Period);
-        PeriodInput = Period.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+        PeriodInput = PayrollService.FormatPeriod(Period);
     }
 
-    private async Task OnPeriodChangedAsync()
+    private async Task OnPeriodChangedAsync(ChangeEventArgs e)
     {
         Message = null;
         Error = null;
 
-        if (DateTime.TryParseExact(PeriodInput, "yyyy-MM", CultureInfo.InvariantCulture,
-                DateTimeStyles.None, out var parsed))
+        // Значение берётся из события, а не из PeriodInput: поле в разметке
+        // одностороннее, без @bind, и PeriodInput своего нового значения не
+        // получает. Раньше здесь читалось старое поле, разбор которого
+        // проходил успешно, поэтому выбор месяца молча игнорировался.
+        var parsed = PayrollService.ParsePeriod(e.Value?.ToString());
+        if (!parsed.Ok)
         {
-            Period = PayPeriod.MonthStart(parsed);
-        }
-        else
-        {
-            Error = "Не удалось разобрать месяц. Ожидается формат ГГГГ-ММ.";
+            Error = parsed.Error;
+            // Виджет оставил бы в себе значение, которого в таблице нет.
+            PeriodInput = PayrollService.FormatPeriod(Period);
+            return;
         }
 
+        var month = PayPeriod.MonthStart(parsed.Period!.Value);
+        if (month == Period)
+        {
+            PeriodInput = PayrollService.FormatPeriod(month);
+            return;
+        }
+
+        Period = month;
+        PeriodInput = PayrollService.FormatPeriod(month);
+
+        // Ведомость перечитывается здесь, а не по адресу. Смена одного лишь
+        // query не перевызывает параметры компонента, поэтому ждать
+        // OnParametersSetAsync после NavigateTo бессмысленно: адрес менялся
+        // на ?period=2026-10, а таблица оставалась на прошлом месяце.
         await LoadAsync();
+
+        // Запоминание - здесь, а не в LoadAsync: память нужна от выбора
+        // пикером, а не от каждой перезагрузки страницы. Иначе открытая
+        // расшаренная ссылка переписала бы личный выбор бухгалтера.
+        await PeriodMemory.RememberAsync(month);
+
+        // Адрес обновляется после загрузки: он нужен для F5, ссылки и кнопки
+        // «Банк», но источником истины он не является.
+        Navigation.NavigateTo(PayrollService.SetPeriodInUri(Navigation.Uri, month), replace: true);
     }
 
     private async Task RunAsync(Func<Task<PayrollResult>> action)

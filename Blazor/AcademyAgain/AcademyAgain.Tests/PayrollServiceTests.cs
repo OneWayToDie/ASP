@@ -1627,5 +1627,262 @@ namespace AcademyAgain.Tests
 		}
 
 		#endregion
+
+		#region Разбор месяца
+
+		[Theory]
+		[InlineData("2026-01", 2026, 1)]
+		[InlineData("2026-09", 2026, 9)]
+		[InlineData("2026-10", 2026, 10)]
+		[InlineData("2026-12", 2026, 12)]
+		[InlineData("2027-02", 2027, 2)]
+		public void Месяц_из_пикера_читается_однозначно(string input, int year, int month)
+		{
+			// Формат ровно тот, что отдаёт <input type="month">.
+			var result = PayrollService.ParsePeriod(input);
+
+			Assert.True(result.Ok, result.Error);
+			Assert.Equal(new DateTime(year, month, 1), result.Period);
+		}
+
+		[Theory]
+		[InlineData("2026-10-01", 2026, 10)]
+		[InlineData("2026-10-15", 2026, 10)]
+		[InlineData("2026-10-31", 2026, 10)]
+		public void Месяц_из_старой_ссылки_открывает_нужный_месяц(string input, int year, int month)
+		{
+			// Старые ссылки клали полную дату: и кабинет бухгалтера, и отчёт
+			// по нагрузке. Они должны продолжать работать, иначе ссылка из
+			// письма или из закладки открыла бы расчёт не того месяца.
+			var result = PayrollService.ParsePeriod(input);
+
+			Assert.True(result.Ok, result.Error);
+			Assert.Equal(new DateTime(year, month, 1), result.Period);
+		}
+
+		[Theory]
+		[InlineData(null)]
+		[InlineData("")]
+		[InlineData("   ")]
+		[InlineData("abc")]
+		[InlineData("10-2026")]
+		[InlineData("2026-13")]
+		[InlineData("2026-00")]
+		[InlineData("202610")]
+		public void Мусор_в_месяце_отклоняется_с_объяснением(string? input)
+		{
+			// Мягкий DateTime.TryParse превращал битую ссылку в тихую подмену
+			// месяца: бухгалтер смотрел на чужой расчёт и не понимал почему.
+			var result = PayrollService.ParsePeriod(input);
+
+			Assert.False(result.Ok);
+			Assert.NotNull(result.Error);
+			Assert.Null(result.Period);
+		}
+
+		[Theory]
+		[InlineData(2026, 9)]
+		[InlineData(2026, 10)]
+		[InlineData(2026, 12)]
+		[InlineData(2027, 1)]
+		public void Формат_месяца_читается_обратно_тем_же_месяцем(int year, int month)
+		{
+			// Круг «записали в адрес → прочитали» держит FormatPeriod и
+			// ParsePeriod вместе: пикер, ссылка и разбор обязаны говорить об
+			// одном месяце, иначе поле покажет один, а ведомость другой.
+			var shown = PayrollService.FormatPeriod(new DateTime(year, month, 17));
+
+			var result = PayrollService.ParsePeriod(shown);
+
+			Assert.True(result.Ok, result.Error);
+			Assert.Equal(new DateTime(year, month, 1), result.Period);
+		}
+
+		[Fact]
+		public void Соседние_месяцы_не_склеиваются()
+		{
+			// Прямая привязка к репорту: выбрав октябрь, бухгалтер видел
+			// сентябрь, потому что обработчик разбирал старое поле. Разбор
+			// обязан отличать соседние месяцы, иначе выбор теряется снова.
+			var september = PayrollService.ParsePeriod("2026-09").Period;
+			var october = PayrollService.ParsePeriod("2026-10").Period;
+
+			Assert.NotNull(september);
+			Assert.NotNull(october);
+			Assert.Equal(september!.Value.AddMonths(1), october!.Value);
+		}
+
+		[Fact]
+		public void Октябрь_разбирается_независимо_от_выданного_сентября()
+		{
+			// Сентябрь утверждён и выплачен — это состояние его собственного
+			// месяца. Соседний месяц разбирается так же, потому что разбор
+			// вообще не смотрит в базу: ограничения «один открытый период»
+			// нет, и его не должно появляться в разборе.
+			var result = PayrollService.ParsePeriod("2026-10");
+
+			Assert.True(result.Ok, result.Error);
+			Assert.Equal(new DateTime(2026, 10, 1), result.Period);
+		}
+
+		[Fact]
+		public void Месяц_из_адреса_и_из_поля_это_один_и_тот_же_месяц()
+		{
+			// Пикер отдаёт «ГГГГ-ММ», а адрес собирается FormatPeriod. Если
+			// стороны разойдутся, смена месяца вернёт ведомость не туда.
+			var period = new DateTime(2026, 10, 1);
+
+			var fromAddress = PayrollService.ParsePeriod(PayrollService.FormatPeriod(period));
+			var fromWidget = PayrollService.ParsePeriod(PayrollService.FormatPeriod(period));
+
+			Assert.Equal(fromWidget.Period, fromAddress.Period);
+			Assert.Equal("/admin/payroll?period=2026-10",
+				Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(
+					"/admin/payroll", PayrollService.PeriodQueryKey, PayrollService.FormatPeriod(period)));
+		}
+
+		#endregion
+
+		#region Выбор месяца
+
+		[Fact]
+		public void Адрес_важнее_памяти()
+		{
+			// Ссылка должна открывать ровно тот месяц, в ней названный, даже если
+			// бухгалтер до этого работал с другим. Иначе ссылка из письма
+			// показывала бы чужой расчёт.
+			var result = PayrollService.ResolvePeriod("2026-09", new DateTime(2026, 10, 1));
+
+			Assert.Equal(new DateTime(2026, 9, 1), result);
+		}
+
+		[Theory]
+		[InlineData(null)]
+		[InlineData("")]
+		[InlineData("   ")]
+		[InlineData("abc")]
+		[InlineData("10-2026")]
+		public void Битый_адрес_уступает_памяти(string? urlValue)
+		{
+			// Битая ссылка здесь не ошибка: сообщать о ней негде. Не должно быть
+			// и так, чтобы страница молча уехала на месяц по умолчанию в обход
+			// выбора бухгалтера.
+			var result = PayrollService.ResolvePeriod(urlValue, new DateTime(2026, 10, 1));
+
+			Assert.Equal(new DateTime(2026, 10, 1), result);
+		}
+
+		[Fact]
+		public void Без_адреса_берётся_память()
+		{
+			// Переход по меню приходит без ?period=, и это главный случай памяти.
+			var result = PayrollService.ResolvePeriod(null, new DateTime(2026, 10, 1));
+
+			Assert.Equal(new DateTime(2026, 10, 1), result);
+		}
+
+		[Fact]
+		public void Ни_адреса_ни_памяти_даёт_месяц_по_умолчанию()
+		{
+			var result = PayrollService.ResolvePeriod(null, null);
+
+			Assert.Equal(PayrollService.DefaultPeriod, result);
+		}
+
+		[Fact]
+		public void Дата_из_старой_ссылки_приводится_к_первому_дню()
+		{
+			var result = PayrollService.ResolvePeriod("2026-10-15", null);
+
+			Assert.Equal(new DateTime(2026, 10, 1), result);
+		}
+
+		[Fact]
+		public void Память_приводится_к_первому_дню_месяца()
+		{
+			// Cookie пишется пикером, но правило не должно зависеть от того,
+			// чем именно оказалось значение.
+			var result = PayrollService.ResolvePeriod(null, new DateTime(2026, 10, 17));
+
+			Assert.Equal(new DateTime(2026, 10, 1), result);
+		}
+
+		[Fact]
+		public void Адрес_без_параметров_получает_месяц()
+		{
+			var result = PayrollService.SetPeriodInUri("/admin/payroll", new DateTime(2026, 10, 1));
+
+			Assert.Equal("/admin/payroll?period=2026-10", result);
+		}
+
+		[Fact]
+		public void Старый_месяц_заменяется_а_не_дублируется()
+		{
+			// Два period в адресе означали бы два разных месяца на экране.
+			var result = PayrollService.SetPeriodInUri(
+				"/admin/payroll?period=2026-09", new DateTime(2026, 10, 1));
+
+			Assert.Equal("/admin/payroll?period=2026-10", result);
+			Assert.Equal(1, CountOccurrences(result, "period="));
+		}
+
+		[Fact]
+		public void Прочие_параметры_адреса_сохраняются()
+		{
+			// Здесь закрывается разрыв между обещанием в комментарии и кодом:
+			// .Split('?')[0] молча срезал весь query вместе с фильтрами страницы.
+			var result = PayrollService.SetPeriodInUri(
+				"/admin/reports?tab=payroll&period=2026-09", new DateTime(2026, 10, 1));
+
+			Assert.Contains("tab=payroll", result, StringComparison.Ordinal);
+			Assert.Contains("period=2026-10", result, StringComparison.Ordinal);
+			Assert.DoesNotContain("2026-09", result, StringComparison.Ordinal);
+		}
+
+		[Fact]
+		public void Параметр_с_несколькими_значениями_не_срезается()
+		{
+			// ?tag=a&tag=b - это один фильтр с двумя значениями. Словарь вместо
+			// списка оставил бы только последнее, и фильтр тихо изменился бы.
+			var result = PayrollService.SetPeriodInUri(
+				"/admin/teachers?tag=a&tag=b", new DateTime(2026, 10, 1));
+
+			Assert.Contains("tag=a", result, StringComparison.Ordinal);
+			Assert.Contains("tag=b", result, StringComparison.Ordinal);
+		}
+
+		[Fact]
+		public void Путь_и_якорь_не_теряются()
+		{
+			var result = PayrollService.SetPeriodInUri(
+				"/admin/payroll#note", new DateTime(2026, 10, 1));
+
+			Assert.Equal("/admin/payroll?period=2026-10#note", result);
+		}
+
+		[Fact]
+		public void Полный_адрес_остаётся_полным()
+		{
+			// Компоненты передают Navigation.Uri, то есть абсолютный адрес.
+			var result = PayrollService.SetPeriodInUri(
+				"https://localhost:5204/admin/payroll?period=2026-09", new DateTime(2026, 10, 1));
+
+			Assert.Equal("https://localhost:5204/admin/payroll?period=2026-10", result);
+		}
+
+		private static int CountOccurrences(string haystack, string needle)
+		{
+			var count = 0;
+			for (var i = haystack.IndexOf(needle, StringComparison.Ordinal);
+				i >= 0;
+				i = haystack.IndexOf(needle, i + needle.Length, StringComparison.Ordinal))
+			{
+				count++;
+			}
+
+			return count;
+		}
+
+		#endregion
 	}
 }

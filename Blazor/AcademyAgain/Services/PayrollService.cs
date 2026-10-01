@@ -1,5 +1,6 @@
 using System.Data;
 using System.Globalization;
+using System.Text;
 using AcademyAgain.Helpers;
 using AcademyAgain.Models;
 using Microsoft.EntityFrameworkCore;
@@ -83,6 +84,14 @@ namespace AcademyAgain.Services
 		public static AmountParseResult Parsed(decimal value) => new(true, value, null);
 
 		public static AmountParseResult Invalid(string error) => new(false, null, error);
+	}
+
+	/// <summary>Результат разбора расчётного месяца: месяц либо причина отказа.</summary>
+	public readonly record struct PeriodParseResult(bool Ok, DateTime? Period, string? Error)
+	{
+		public static PeriodParseResult Parsed(DateTime period) => new(true, PayPeriod.MonthStart(period), null);
+
+		public static PeriodParseResult Invalid(string error) => new(false, null, error);
 	}
 
 	/// <summary>Строка банковской сверки: расчёт против фактических выплат.</summary>
@@ -170,6 +179,20 @@ namespace AcademyAgain.Services
 
 		/// <summary>Месяц по умолчанию — предыдущий: расчёт делают после его окончания.</summary>
 		public static DateTime DefaultPeriod => PayPeriod.MonthStart(DateTime.Today).AddMonths(-1);
+
+		/// <summary>Имя параметра запроса, которым месяц передаётся в ссылке.</summary>
+		public const string PeriodQueryKey = "period";
+
+		/// <summary>
+		/// Cookie с последним месяцем, который бухгалтер выбрал пикером.
+		///
+		/// Именно cookie, а не localStorage: страницы с пререндером, и на
+		/// пререндере доступна только cookie - localStorage и JS ещё не
+		/// существуют, значит выбор из них показал бы сначала чужой месяц и
+		/// только потом переключился бы. Cookie вдобавок общая для всех вкладок
+		/// и окон браузера, что и требовалось. Длина жизни та же, что у темы.
+		/// </summary>
+		public const string PeriodCookieName = "academy_payroll_period";
 
 		/// <summary>
 		/// Проверка права на операции с деньгами. Возвращает текст отказа или
@@ -1726,6 +1749,140 @@ namespace AcademyAgain.Services
 			}
 
 			return AmountParseResult.Parsed(negative ? -value : value);
+		}
+
+		/// <summary>Месяц в виде, который понимает <c>type="month"</c> и ParsePeriod.</summary>
+		public static string FormatPeriod(DateTime period)
+			=> PayPeriod.MonthStart(period).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+
+		/// <summary>
+		/// Разбор расчётного месяца из пикера и из ссылки.
+		///
+		/// Метод существует из-за бага, который он закрывает: страницы
+		/// бухгалтерии вешали на пикер односторонний value="@PeriodInput" и
+		/// обработчик без параметра, поэтому выбор месяца терялся, обработчик
+		/// разбирал СТАРОЕ поле, парсинг проходил успешно, и таблица
+		/// молча оставалась на прошлом месяце. Читать значение нужно из
+		/// ChangeEventArgs, а общее место разбора — здесь, чтобы три страницы
+		/// не разошлись в правилах снова.
+		///
+		/// Правила:
+		/// - принимается «ГГГГ-ММ» — ровно то, что отдаёт пикер месяца;
+		/// - принимается «ГГГГ-ММ-ДД» — так месяц кладут в ссылки с расчётного
+		///   листа и с отчёта по нагрузке; день отбрасывается через MonthStart,
+		///   поэтому старые ссылки продолжают открывать нужный месяц;
+		/// - всё остальное отклоняется с объяснением, а не молча. Мягкий
+		///   DateTime.TryParse превращал битую ссылку в тихую подмену месяца:
+		///   бухгалтер видел чужой расчёт и не понимал почему.
+		/// </summary>
+		public static PeriodParseResult ParsePeriod(string? raw)
+		{
+			if (string.IsNullOrWhiteSpace(raw))
+			{
+				return PeriodParseResult.Invalid("Месяц не выбран. Ожидается формат ГГГГ-ММ.");
+			}
+
+			var text = raw.Trim();
+			if (DateTime.TryParseExact(text, "yyyy-MM", CultureInfo.InvariantCulture,
+					DateTimeStyles.None, out var month)
+				|| DateTime.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+					DateTimeStyles.None, out month))
+			{
+				return PeriodParseResult.Parsed(month);
+			}
+
+			return PeriodParseResult.Invalid($"Не удалось разобрать месяц: «{text}». Ожидается формат ГГГГ-ММ.");
+		}
+
+		/// <summary>
+		/// Правило выбора месяца: адрес важнее памяти, память важнее умолчания.
+		///
+		/// Показывает, откуда взялся месяц на экране, когда расчёт открывают
+		/// тремя разными способами: по ссылке с ?period=, по меню (тогда адреса
+		/// нет) и в новой вкладке. Раньше каждая страница решала это сама, и
+		/// все три разошлись. Здесь правило одно, и оно чистое - проверяется
+		/// тестами без bUnit.
+		///
+		/// Битый адрес здесь НЕ считается ошибкой: он просто уступает памяти.
+		/// Место для сообщения о неверной ссылке - обработчик пикера, который
+		/// разбирает значение, введённое руками.
+		/// </summary>
+		public static DateTime ResolvePeriod(string? urlValue, DateTime? remembered)
+		{
+			if (ParsePeriod(urlValue) is { Ok: true, Period: { } fromUrl })
+			{
+				return PayPeriod.MonthStart(fromUrl);
+			}
+
+			if (remembered is DateTime saved)
+			{
+				return PayPeriod.MonthStart(saved);
+			}
+
+			return DefaultPeriod;
+		}
+
+		/// <summary>
+		/// Этот же адрес, но с другим расчётным месяцем. Прочие параметры
+		/// запроса сохраняются, якорь не теряется.
+		///
+		/// Раньше здесь на всех трёх страницах стояло своё
+		/// ToBaseRelativePath(...).Split('?')[0], а комментарий обещал, что
+		/// прочие параметры сохраняются. Не сохранялись: .Split отбрасывал
+		/// весь query целиком. Сейчас единственная реализация, чистая, и
+		/// разрыв между обещанием и поведением закрыт.
+		/// </summary>
+		public static string SetPeriodInUri(string currentUri, DateTime period)
+		{
+			var value = FormatPeriod(period);
+
+			if (string.IsNullOrWhiteSpace(currentUri))
+			{
+				return value;
+			}
+
+			var uri = currentUri;
+			var anchorIndex = uri.IndexOf('#');
+			var anchor = string.Empty;
+			if (anchorIndex >= 0)
+			{
+				anchor = uri[anchorIndex..];
+				uri = uri[..anchorIndex];
+			}
+
+			var queryIndex = uri.IndexOf('?');
+			var path = queryIndex >= 0 ? uri[..queryIndex] : uri;
+			var query = queryIndex >= 0 ? uri[(queryIndex + 1)..] : string.Empty;
+
+			// Старый period убираем, остальное переносим как есть. Именно список
+			// пар, а не словарь: у параметра бывает несколько значений
+			// (?tag=a&tag=b), и словарь сохранил бы только последнее - то есть
+			// молча срезал бы фильтр страницы.
+			var pairs = new List<KeyValuePair<string, string>>();
+			foreach (var pair in Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(query))
+			{
+				if (string.Equals(pair.Key, PeriodQueryKey, StringComparison.OrdinalIgnoreCase))
+				{
+					continue;
+				}
+
+				foreach (var item in pair.Value)
+				{
+					pairs.Add(new KeyValuePair<string, string>(pair.Key, item ?? string.Empty));
+				}
+			}
+
+			pairs.Add(new KeyValuePair<string, string>(PeriodQueryKey, value));
+
+			var built = new StringBuilder();
+			for (var i = 0; i < pairs.Count; i++)
+			{
+				built.Append(i > 0 ? '&' : '?');
+				built.Append(Uri.EscapeDataString(pairs[i].Key)).Append('=')
+					.Append(Uri.EscapeDataString(pairs[i].Value));
+			}
+
+			return path + built + anchor;
 		}
 
 		/// <summary>

@@ -23,6 +23,7 @@ builder.Services.AddScoped<AcademyAgain.Services.StudentPaymentService>();
 builder.Services.AddScoped<AcademyAgain.Services.VacancyService>();
 builder.Services.AddScoped<AcademyAgain.Services.DismissalService>();
 builder.Services.AddScoped<AcademyAgain.Helpers.CurrentUser>();
+builder.Services.AddScoped<AcademyAgain.Helpers.PayrollPeriodMemory>();
 builder.Services.AddScoped<AcademyAgain.Helpers.AuditLogger>();
 builder.Services.AddSingleton<AcademyAgain.Helpers.RateLimiter>();
 

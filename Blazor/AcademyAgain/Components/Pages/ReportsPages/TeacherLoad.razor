@@ -4,6 +4,7 @@
 @using Microsoft.EntityFrameworkCore
 @using System.Globalization
 @using AcademyAgain.Models
+@using AcademyAgain.Services
 @inject IDbContextFactory<AcademyAgainContext> DbFactory
 @inject NavigationManager NavigationManager
 
@@ -101,13 +102,14 @@ else
     private decimal TotalAccrued;
     private string TotalPercent => TotalLessons > 0 ? $"{TotalSpent * 100.0d / TotalLessons:0.#}" : "—";
 
-    private string PayrollHref => $"/admin/payroll?period={PayPeriod.MonthStart(toDate):yyyy-MM-dd}";
+    private string PayrollHref
+        => $"/admin/payroll?{PayrollService.PeriodQueryKey}={PayrollService.FormatPeriod(toDate)}";
 
     protected override async Task OnInitializedAsync()
     {
         var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(NavigationManager.Uri).Query);
-        if (query.TryGetValue("period", out var raw)
-            && DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+        if (query.TryGetValue(PayrollService.PeriodQueryKey, out var raw)
+            && PayrollService.ParsePeriod(raw.ToString()) is { Ok: true, Period: { } parsed })
         {
             var month = PayPeriod.MonthStart(parsed);
             fromDate = month;

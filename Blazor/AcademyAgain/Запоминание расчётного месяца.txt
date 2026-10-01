@@ -1,0 +1,167 @@
+ЗАПОМИНАНИЕ РАСЧЁТНОГО МЕСЯЦА МЕЖДУ СТРАНИЦАМИ И ОКНАМИ
+===========================================================
+
+СОГЛАСОВАННЫЕ РЕШЕНИЯ
+---------------------
+1. "В другие окна" = новые вкладки/окна и переходы по меню открываются с тем же
+   месяцем. УЖЕ открытые вкладки не переключаются (живая синхронизация не нужна).
+2. Хранение - cookie в браузере, по образцу academy_ui. Без миграции БД.
+3. Страницы: Payroll.razor, PayrollBank.razor, Accountant.razor.
+   TeacherLoad.razor НЕ трогаем.
+
+
+СУТЬ ЗАДАЧИ
+-----------
+Сейчас месяц живёт только в URL:
+
+    ?period= из адреса  ->  PayrollService.DefaultPeriod (сентябрь 2026)
+
+Нужно добавить звено "память" между ними и заодно убрать три копии
+одинаковой логики, которые уже дважды разошлись между страницами.
+
+
+ЧТО УСТАНОВЛЕНО В КОДЕ
+-----------------------
+- Читают ?period= : Payroll.razor:501-552, PayrollBank.razor:477-522,
+  Accountant.razor:279-328, TeacherLoad.razor:106-112.
+- PayrollService.PeriodQueryKey = "period"      Services/PayrollService.cs:183
+- PayrollService.DefaultPeriod                  Services/PayrollService.cs:180
+- PayrollService.FormatPeriod / ParsePeriod     Services/PayrollService.cs:1743 и :1766
+- AddHttpContextAccessor()                      Program.cs:15
+- Все сервисы AddScoped                          Program.cs:18-27
+- Образец cookie: AcademyTheme, academy_ui,
+  path=/; max-age=31536000; SameSite=Lax        wwwroot/app.js:46-109
+
+ГЛАВНОЕ ОГРАНИЧЕНИЕ, КОТОРОЕ ОПРЕДЕЛИЛО ВЫБОР ХРАНИЛИЩА
+--------------------------------------------------------
+Страницы под @rendermode InteractiveServer, то есть с пререндером. На пререндере
+серверу доступна ТОЛЬКО cookie - localStorage и JS ещё не существуют.
+
+Отсюда:
+- cookie -> правильный месяц с первой отрисовки, без мигания;
+- localStorage -> первая отрисовка покажет чужой месяц, потом догонит.
+
+Cookie также автоматически общая для всех вкладок и окон браузера.
+
+Дополнительно: Blazor.enableEnhancedNavigation() в проекте не вызывается,
+навигация полная, значит cookie доступна серверу на каждом запросе.
+Но IHttpContextAccessor.HttpContext внутри интерактивного circuit после
+завершения запроса недоступен - читать cookie прямо из компонента нельзя.
+
+
+ДИЗАЙН
+-------
+1) Правило приоритета - чистая функция в PayrollService, тестируется без bUnit:
+
+       public const string PeriodCookieName = "academy_payroll_period";
+       public static DateTime ResolvePeriod(string? urlValue, DateTime? remembered)
+
+   Всё приводится к PayPeriod.MonthStart. Некорректный urlValue не считается
+   ошибкой - он просто уступает памяти: это не то место, где сообщают о битой ссылке.
+
+   Вторая чистая функция вместо трёх копий PeriodUri:
+
+       public static string SetPeriodInUri(string currentUri, DateTime period)
+
+   Комментарий PeriodUri обещал сохранить прочие query-параметры, а реализация
+   делала .Split('?')[0] и удаляла их. Функция это правит по-настоящему.
+
+2) Helpers/PayrollPeriodMemory.cs - новый scoped-сервис:
+   - Remembered        - значение из cookie, читается ОДИН раз, кэш на circuit;
+   - Remember(...)     - обновить кэш;
+   - RememberAsync(..) - обновить кэш и записать cookie через IJSRuntime.
+
+   Кэш на circuit закрывает главный случай: переход по меню внутри интерактивного
+   режима, когда HttpContext уже недоступен, но память ещё жива в скоупе.
+
+   Чтение cookie - только с null-защитой (ctx?.Request.Cookies), без исключений.
+   Запись через IJSRuntime обёрнута в try/catch: на пререндере interop бросает
+   InvalidOperationException, иначе JSException. В cookie пишем без
+   percent-encoding - формат yyyy-MM безопасный, мусор отсекает строгий ParsePeriod.
+
+3) wwwroot/app.js - window.AcademyPeriod с remember(period) и get(),
+   по образцу AcademyTheme: та же длина жизни, тот же try/catch.
+
+4) Три страницы расчёта - в каждой:
+   - @inject AcademyAgain.Helpers.PayrollPeriodMemory PeriodMemory
+   - OnInitializedAsync: Period = PayrollService.ResolvePeriod(raw, PeriodMemory.Remembered)
+     вместо ручного разбора с откатом на DefaultPeriod;
+   - обработчик пикера: после LoadAsync() -> await PeriodMemory.RememberAsync(month);
+   - PeriodUri заменяется на PayrollService.SetPeriodInUri(Navigation.Uri, month).
+
+
+ПРАВИЛО, КОТОРОЕ СТОИТ ПРОГОВОРИТЬ
+----------------------------------
+Адрес из ссылки НЕ переписывает память.
+
+Сценарий: память - октябрь, открыли расшаренную ссылку ?period=2026-09,
+увидели сентябрь; пошли на "Банк" по меню - снова октябрь.
+Ссылка не должна молча переписывать личный выбор бухгалтера.
+
+
+ШАГИ
+----
+1. PayrollService: PeriodCookieName, ResolvePeriod, SetPeriodInUri.
+2. Helpers/PayrollPeriodMemory.cs.
+3. Program.cs: регистрация рядом с остальными AddScoped.
+4. wwwroot/app.js: AcademyPeriod.
+5. Payroll.razor, PayrollBank.razor, Accountant.razor - переход на новое API.
+6. Тесты - region "Выбор месяца".
+7. Сборка и прогон тестов.
+
+
+ТЕСТЫ
+-----
+ResolvePeriod:
+- адрес важнее памяти;
+- null из адреса -> память;
+- пустая строка и мусор из адреса -> память;
+- 2026-10-15 -> 2026-10-01;
+- память приводится к первому дню месяца;
+- нет ни адреса, ни памяти -> DefaultPeriod.
+
+SetPeriodInUri:
+- без query добавляет period;
+- заменяет существующий period, не дублируя;
+- сохраняет посторонний foo=bar;
+- сохраняет параметр с несколькими значениями;
+- не трогает путь.
+
+
+ПРОВЕРКА
+--------
+Приложение запущено и держит bin\Debug\net9.0\AcademyAgain.exe - обычная сборка
+не пройдёт, пока процесс жив. Либо остановить процесс, либо собирать в другой
+каталог.
+
+Ручная проверка в браузере под accountant1 / Demo2026!:
+1. /admin/payroll -> выбрать октябрь.
+2. Перейти по меню на "Банк" и "Кабинет бухгалтера" - везде октябрь.
+3. F5 - октябрь.
+4. Новая вкладка на /admin/payroll - октябрь, до отрисовки, без мигания.
+5. Открыть ?period=2026-09 - сентябрь; после перехода по меню снова октябрь.
+
+
+РИСКИ И РАЗМЕНЫ
+---------------
+- Cookie привязана к браузеру, а не к пользователю: за одним компьютером другой
+  бухгалтер увидит чужой месяц. Месяц не чувствительный, на смену аккаунта при
+  входе не влияет. Если это неприемлемо - нужна колонка Users.last_pay_period,
+  это отдельная миграция EF.
+- Cookie переживает выход из аккаунта. Не чистим: это прямо противоречит
+  требованию "закреплялось в памяти".
+- Значение из памяти ничем не ограничено сверху - можно открыть месяц год назад,
+  ведомость будет пустой. Это не поломка; ограничение снизу/сверху добавим
+  отдельно, если понадобится.
+- TeacherLoad.razor запоминание не использует - по решению. Его ссылка "на расчёт"
+  передаёт месяц явно, поэтому расхождения не будет.
+- Адрес при переходе по меню остаётся без ?period=. Это осознанно: память уже
+  обеспечена cookie, а лишняя переадресация стоила бы полной перезагрузки страницы.
+
+
+ВНЕ ОБЪЁМА
+-----------
+- Живая синхронизация уже открытых вкладок (localStorage + событие storage).
+- Колонка в БД для хранения настройки.
+- TeacherLoad.razor в списке страниц.
+- Сброс cookie при выходе из аккаунта.
