@@ -693,6 +693,106 @@ namespace AcademyAgain.Tests
 		private async Task<int> CreateWebInvoiceAsync(StudentPaymentService payments, int year)
 			=> await CreateInvoiceAsync(payments, WebId, year);
 
+		#region Права на деньги
+
+		/// <summary>
+		/// Проверку на странице обойти можно прямым вызовом сервиса, а
+		/// страница не единственная точка входа. Политика Payroll при этом
+		/// отпускает модератора и работодателя: ведомость оплат им нужна
+		/// целиком, чтобы знать долг академии.
+		/// </summary>
+		[Fact]
+		public async Task Счёт_выставляет_только_админ_и_бухгалтер()
+		{
+			await db.ResetAsync();
+			var year = DateTime.Today.Year;
+
+			foreach (var who in new[] { "employer1", "moderator1", "teacher1", "student1" })
+			{
+				var denied = await db.Payments(who).CreateInvoiceAsync(db.UserId(who), db.Student, CsharpId, year);
+				Assert.False(denied.Ok, who);
+				Assert.Contains("администратор или бухгалтер", denied.Message);
+			}
+
+			// Ни одна попытка не записалась: чужой счёт в базе не появился.
+			Assert.Equal(0, await db.NewContext().StudentInvoices.AsNoTracking().CountAsync());
+
+			Assert.True((await db.Payments("admin")
+				.CreateInvoiceAsync(db.Admin, db.Student, CsharpId, year)).Ok);
+			Assert.True((await db.Payments("accountant1")
+				.CreateInvoiceAsync(db.Accountant, db.Student, WebId, year)).Ok);
+		}
+
+		[Fact]
+		public async Task Оплату_принимает_только_админ_и_бухгалтер()
+		{
+			await db.ResetAsync();
+			var invoiceId = await CreateInvoiceAsync(db.Payments("admin"), CsharpId, DateTime.Today.Year);
+
+			foreach (var who in new[] { "employer1", "moderator1", "teacher1", "student1" })
+			{
+				var denied = await db.Payments(who).AddPaymentAsync(
+					db.UserId(who), invoiceId, 1_000m, PaymentMethods.Card, null, null);
+				Assert.False(denied.Ok, who);
+				Assert.Contains("администратор или бухгалтер", denied.Message);
+			}
+
+			Assert.Equal(0, await PaymentCountAsync(invoiceId));
+
+			Assert.True((await db.Payments("accountant1").AddPaymentAsync(
+				db.Accountant, invoiceId, 1_000m, PaymentMethods.Card, null, null)).Ok);
+			Assert.Equal(1, await PaymentCountAsync(invoiceId));
+		}
+
+		[Fact]
+		public async Task Отменять_счёт_может_только_админ_и_бухгалтер()
+		{
+			await db.ResetAsync();
+			var invoiceId = await CreateInvoiceAsync(db.Payments("admin"), CsharpId, DateTime.Today.Year);
+
+			foreach (var who in new[] { "employer1", "moderator1", "teacher1" })
+			{
+				var denied = await db.Payments(who).CancelInvoiceAsync(db.UserId(who), invoiceId);
+				Assert.False(denied.Ok, who);
+				Assert.Contains("администратор или бухгалтер", denied.Message);
+			}
+
+			Assert.Equal(StudentInvoice.StatusNew, await StatusAsync(invoiceId));
+
+			Assert.True((await db.Payments("accountant1").CancelInvoiceAsync(db.Accountant, invoiceId)).Ok);
+			Assert.Equal(StudentInvoice.StatusCancelled, await StatusAsync(invoiceId));
+		}
+
+		[Fact]
+		public async Task Право_на_приём_оплаты_читается_по_роли()
+		{
+			await db.ResetAsync();
+
+			Assert.True(await db.Payments("admin").CanAcceptPaymentsAsync());
+			Assert.True(await db.Payments("accountant1").CanAcceptPaymentsAsync());
+
+			Assert.False(await db.Payments("employer1").CanAcceptPaymentsAsync());
+			Assert.False(await db.Payments("moderator1").CanAcceptPaymentsAsync());
+			Assert.False(await db.Payments("teacher1").CanAcceptPaymentsAsync());
+			Assert.False(await db.Payments("student1").CanAcceptPaymentsAsync());
+		}
+
+		/// <summary>
+		/// Асимметрия намеренная. Цены, состав и реквизиты - собственные данные
+		/// организации, работодатель их ведёт. Деньги - нет.
+		/// </summary>
+		[Fact]
+		public async Task Работодатель_правит_справочники_но_не_принимает_оплату()
+		{
+			await db.ResetAsync();
+			var employer = db.Payments("employer1");
+
+			Assert.True(await employer.CanEditMasterDataAsync());
+			Assert.False(await employer.CanAcceptPaymentsAsync());
+		}
+
+		#endregion
+
 		private async Task<int> CreateInvoiceAsync(StudentPaymentService payments, int courseId, int year)
 		{
 			var result = await payments.CreateInvoiceAsync(db.Admin, db.Student, courseId, year);

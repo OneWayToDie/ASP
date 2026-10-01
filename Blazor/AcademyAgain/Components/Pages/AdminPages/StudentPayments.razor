@@ -72,12 +72,21 @@
             <option value="2" selected="@(StateFilter == 2)">Оплачен</option>
             <option value="3" selected="@(StateFilter == 3)">Аннулирован</option>
         </select>
-        <button type="button" class="btn btn-success" @onclick="ToggleCreateAsync" disabled="@Busy">
-            Создать счёт
-        </button>
+        @if (CanAcceptPayments)
+        {
+            <button type="button" class="btn btn-success" @onclick="ToggleCreateAsync" disabled="@Busy">
+                Создать счёт
+            </button>
+        }
+        else
+        {
+            <span class="text-secondary small align-self-center">
+                Счета выставляет администратор или бухгалтер
+            </span>
+        }
     </div>
 
-    @if (CreateOpen)
+    @if (CreateOpen && CanAcceptPayments)
     {
         <div class="card mb-3">
             <div class="card-body">
@@ -133,7 +142,14 @@
     }
     else if (Rows.Count == 0)
     {
-        <p class="text-secondary mb-0">Счетов нет. Нажми «Создать счёт».</p>
+        @if (CanAcceptPayments)
+        {
+            <p class="text-secondary mb-0">Счетов нет. Нажми «Создать счёт».</p>
+        }
+        else
+        {
+            <p class="text-secondary mb-0">Счетов нет.</p>
+        }
     }
     else
     {
@@ -147,7 +163,10 @@
                     <th>Оплачено</th>
                     <th>Долг</th>
                     <th>Состояние</th>
-                    <th style="width:200px"></th>
+                    @if (CanAcceptPayments)
+                    {
+                        <th style="width:200px"></th>
+                    }
                 </tr>
             </thead>
             <tbody>
@@ -170,27 +189,30 @@
                         <td>@row.Paid.ToString("N2")</td>
                         <td class="@(row.Debt > 0m ? "text-danger fw-semibold" : "")">@row.Debt.ToString("N2")</td>
                         <td><span class="badge @row.StateBadge">@row.StateLabel</span></td>
-                        <td>
-                            @if (row.Status != StudentInvoice.StatusCancelled && row.Debt > 0m)
-                            {
-                                <button type="button" class="btn btn-sm btn-success"
-                                        @onclick="() => OpenPaymentAsync(row)" disabled="@Busy">
-                                    Принять оплату
-                                </button>
-                            }
-                            @if (row.Status != StudentInvoice.StatusCancelled && row.Payments.Count == 0)
-                            {
-                                <button type="button" class="btn btn-sm btn-outline-danger"
-                                        @onclick="() => CancelAsync(row)" disabled="@Busy">
-                                    Отменить
-                                </button>
-                            }
-                        </td>
+                        @if (CanAcceptPayments)
+                        {
+                            <td>
+                                @if (row.Status != StudentInvoice.StatusCancelled && row.Debt > 0m)
+                                {
+                                    <button type="button" class="btn btn-sm btn-success"
+                                            @onclick="() => OpenPaymentAsync(row)" disabled="@Busy">
+                                        Принять оплату
+                                    </button>
+                                }
+                                @if (row.Status != StudentInvoice.StatusCancelled && row.Payments.Count == 0)
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-danger"
+                                            @onclick="() => CancelAsync(row)" disabled="@Busy">
+                                        Отменить
+                                    </button>
+                                }
+                            </td>
+                        }
                     </tr>
                     @if (row.Payments.Count > 0)
                     {
                         <tr>
-                            <td colspan="8" class="small">
+                            <td colspan="@(CanAcceptPayments ? 8 : 7)" class="small">
                                 <span class="text-secondary">Платежи:</span>
                                 @string.Join(" · ", row.Payments.Select(p =>
                                     $"{p.PaidAt:dd.MM.yyyy} {p.Amount.ToString("N2")} ₽ ({p.MethodLabel})"
@@ -203,7 +225,7 @@
         </table>
     }
 
-    @if (PaymentFor is { } target)
+    @if (PaymentFor is { } target && CanAcceptPayments)
     {
         <div class="card">
             <div class="card-body">
@@ -449,6 +471,15 @@
     private bool Busy;
     private bool CanEditMaster;
 
+    /// <summary>
+    /// Право выставлять счёт и принимать оплату. Двигать деньги могут только
+    /// администратор и бухгалтер, а модератор с работодателем ведомость
+    /// оплат видят целиком - она нужна им, чтобы знать долг академии.
+    /// Проверка дублируется в StudentPaymentService: кнопку можно спрятать,
+    /// но сервис остаётся единственной настоящей стеной.
+    /// </summary>
+    private bool CanAcceptPayments;
+
     private bool CreateOpen;
     private int NewStudentId;
     private int NewCourseId;
@@ -481,6 +512,7 @@
         }
 
         CanEditMaster = await PaymentsSvc.CanEditMasterDataAsync();
+        CanAcceptPayments = await PaymentsSvc.CanAcceptPaymentsAsync();
         await LoadAsync();
     }
 

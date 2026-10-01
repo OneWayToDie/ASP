@@ -91,6 +91,21 @@ namespace AcademyAgain.Services
 		/// <summary>Роли, которым положено править цены, состав и реквизиты.</summary>
 		public static readonly int[] MasterDataRoles = [1, 12];
 
+		/// <summary>
+		/// Кто имеет право двигать деньги: выставить счёт, принять оплату,
+		/// отменить счёт. Ровно те же люди, что и в PayrollService.
+		///
+		/// Проверка живёт здесь, а не только в политике страницы. Политика
+		/// Payroll отпускает модератора и работодателя - им ведомость по
+		/// зарплате нужна целиком, - но выставлять счёт и принимать чужие
+		/// деньги они не должны. Обойти проверку страницы можно прямым
+		/// вызовом сервиса, а страница не единственная точка входа.
+		///
+		/// Роли числами, а не именами: так уже сделано в MasterDataRoles, и
+		/// заводить в проекте третий способ проверки прав не нужно.
+		/// </summary>
+		public static readonly int[] MoneyRoles = [1, 8];
+
 		/// <summary>Роль плательщика — студент.</summary>
 		public const int StudentRoleId = 3;
 
@@ -530,6 +545,11 @@ namespace AcademyAgain.Services
 		/// </summary>
 		public async Task<PayrollResult> CreateInvoiceAsync(int actorId, int userId, int courseId, int year)
 		{
+			if (await CheckMoneyRoleAsync(actorId) is { } denied)
+			{
+				return PayrollResult.Fail(denied);
+			}
+
 			if (year < 2000 || year > 2100)
 			{
 				return PayrollResult.Fail("Год выбран неверно.");
@@ -597,6 +617,11 @@ namespace AcademyAgain.Services
 		public async Task<PayrollResult> AddPaymentAsync(
 			int actorId, int invoiceId, decimal amount, int method, string? receiptNo, DateTime? paidAt)
 		{
+			if (await CheckMoneyRoleAsync(actorId) is { } denied)
+			{
+				return PayrollResult.Fail(denied);
+			}
+
 			if (amount <= 0m)
 			{
 				return PayrollResult.Fail("Сумма должна быть больше нуля.");
@@ -672,6 +697,11 @@ namespace AcademyAgain.Services
 		/// </summary>
 		public async Task<PayrollResult> CancelInvoiceAsync(int actorId, int invoiceId)
 		{
+			if (await CheckMoneyRoleAsync(actorId) is { } denied)
+			{
+				return PayrollResult.Fail(denied);
+			}
+
 			await using var db = await dbFactory.CreateDbContextAsync();
 			await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
 
@@ -764,6 +794,43 @@ namespace AcademyAgain.Services
 		{
 			var actorId = await currentUser.GetIdAsync();
 			return actorId is int id && await CanEditMasterDataAsync(id);
+		}
+
+		/// <summary>
+		/// Текст отказа для операции с деньгами или null, если роль подходит.
+		///
+		/// Вызывается до открытия транзакции, а не внутри: иначе право
+		/// проверяется под Serializable, которая держит блокировки таблицы.
+		/// </summary>
+		private async Task<string?> CheckMoneyRoleAsync(int actorId)
+		{
+			if (!await CanAcceptPaymentsAsync(actorId))
+			{
+				return "Принимать оплату и выставлять счета может только администратор или бухгалтер.";
+			}
+
+			return null;
+		}
+
+		/// <summary>
+		/// Право принимать оплату и выставлять счета. Роль читается из БД,
+		/// а не из разметки страницы: кнопки можно скрыть, обойти можно.
+		/// </summary>
+		public async Task<bool> CanAcceptPaymentsAsync(int actorId)
+		{
+			await using var db = await dbFactory.CreateDbContextAsync();
+			var roleId = await db.Users.AsNoTracking()
+				.Where(u => u.user_id == actorId)
+				.Select(u => (int?)u.role_id)
+				.FirstOrDefaultAsync();
+			return roleId is int role && MoneyRoles.Contains(role);
+		}
+
+		/// <summary>То же без параметра - для экранов, которые знают себя до нажатия.</summary>
+		public async Task<bool> CanAcceptPaymentsAsync()
+		{
+			var actorId = await currentUser.GetIdAsync();
+			return actorId is int id && await CanAcceptPaymentsAsync(id);
 		}
 
 		private static string UserName(AcademyAgain.Models.User user)
