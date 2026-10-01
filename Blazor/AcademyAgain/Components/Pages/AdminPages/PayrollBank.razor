@@ -1,0 +1,665 @@
+@page "/admin/payroll/bank"
+@attribute [Authorize(Policy = "PayrollMoney")]
+@inject NavigationManager Navigation
+@rendermode InteractiveServer
+@using System.Globalization
+@using AcademyAgain.Helpers
+@using AcademyAgain.Models
+@using AcademyAgain.Services
+@inject PayrollService PayrollSvc
+
+@*
+    Фейковый банк: страница выплаты зарплаты.
+
+    Настоящего банка здесь нет и быть не может — интеграции с платёжным
+    провайдером в проекте не существует. Страница нужна, чтобы факт выплаты
+    был отдельной записью, а не флагом в строке начисления: пересчёт зарплаты
+    не должен уметь «отменить» уже отправленные деньги.
+
+    Вкладки: расчёт, сверка с банком, должники и история ручных правок.
+*@
+
+<PageTitle>Банк — расчёт зарплаты</PageTitle>
+
+<div class="bank-hero mb-3">
+    <img class="bank-logo" src="images/logo.svg" alt="" aria-hidden="true" />
+    <div>
+        <div class="bank-brand">Академия — расчётный счёт</div>
+        <div class="bank-caption">
+            Фейковый банк проекта: реальных переводов он не делает, но каждая выплата
+            попадает в историю отдельной записью и больше не зависит от пересчёта начислений.
+        </div>
+    </div>
+</div>
+
+<div class="list-header">
+    <h1>Выплата зарплаты</h1>
+    <div class="list-actions">
+        <label class="visually-hidden" for="bank_period">Расчётный месяц</label>
+        <input id="bank_period" type="month" class="form-control" style="max-width:180px"
+               value="@PeriodInput" @onchange="OnPeriodChangedAsync" />
+
+        @if (CanOperate)
+        {
+            <button type="button" class="btn btn-success" @onclick="PayAllAsync" disabled="@(Busy || PayableCount == 0)">
+                Оплатить всех (всего @PayableTotal.ToString("N2"))
+            </button>
+        }
+    </div>
+</div>
+
+@if (Message is not null)
+{
+    <div class="alert alert-success">@Message</div>
+}
+@if (Error is not null)
+{
+    <div class="alert alert-danger">@Error</div>
+}
+@if (Rows is null)
+{
+    <p class="text-secondary">Загрузка…</p>
+}
+else
+{
+    <div class="dashboard-stats">
+        <div class="stat-card">
+            <div class="stat-value">@Rows.Sum(r => r.Accrued).ToString("N2")</div>
+            <div class="stat-label">Начислено</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">@Rows.Sum(r => r.Paid).ToString("N2")</div>
+            <div class="stat-label">Выплачено</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">@Rows.Sum(r => Math.Max(0m, r.Outstanding)).ToString("N2")</div>
+            <div class="stat-label">К выплате</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">@Rows.Sum(r => r.Debt).ToString("N2")</div>
+            <div class="stat-label">Долг плательщиков</div>
+        </div>
+    </div>
+
+    <ul class="nav nav-tabs mb-3 bank-tabs">
+        @foreach (var tab in Tabs)
+        {
+            var id = tab.Id;
+            <li class="nav-item">
+                <button type="button" class="nav-link @(ActiveTab == id ? "active" : null)"
+                        @onclick="() => ActiveTab = id">
+                    @tab.Title
+                    @if (tab.Count > 0)
+                    {
+                        <span class="badge text-bg-secondary ms-1">@tab.Count</span>
+                    }
+                </button>
+            </li>
+        }
+    </ul>
+
+    @if (ActiveTab == "calc")
+    {
+        <div class="table-card">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Плательщик</th>
+                        <th>Начислено</th>
+                        <th>Выплачено</th>
+                        <th>Остаток</th>
+                        <th>Долг</th>
+                        <th style="width:150px"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Rows)
+                    {
+                        var payable = row.DueNow > 0m;
+                        <tr>
+                            <td>
+                                <span class="fw-semibold">@row.Name</span>
+                                <div><span class="badge text-bg-secondary">@row.RoleName</span></div>
+                            </td>
+                            <td>@row.Accrued.ToString("N2")</td>
+                            <td>
+                                @row.Paid.ToString("N2")
+                                @if (row.Withheld > 0m)
+                                {
+                                    <div><span class="text-secondary small">удержано @row.Withheld.ToString("N2")</span></div>
+                                }
+                            </td>
+                            <td>
+                                @if (row.Outstanding < 0m)
+                                {
+                                    <span class="text-danger">переплата @(-row.Outstanding).ToString("N2")</span>
+                                }
+                                else
+                                {
+                                    @row.Outstanding.ToString("N2")
+                                }
+                            </td>
+                            <td>@(row.Debt > 0m ? row.Debt.ToString("N2") : "—")</td>
+                            <td class="text-end text-nowrap">
+                                @if (CanOperate)
+                                {
+                                    @if (payable)
+                                    {
+                                        <button type="button" class="btn btn-sm btn-success"
+                                                @onclick="() => AskPay(row)" disabled="@Busy">
+                                            Оплатить @row.DueNow.ToString("N2")
+                                        </button>
+                                    }
+                                    else if (row.Debt > 0m)
+                                    {
+                                        <span class="text-secondary small">выплата закрыта долгом</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-success small">выдано</span>
+                                    }
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <th>Итого</th>
+                        <th>@Rows.Sum(r => r.Accrued).ToString("N2")</th>
+                        <th>@Rows.Sum(r => r.Paid).ToString("N2")</th>
+                        <th>@Rows.Sum(r => Math.Max(0m, r.Outstanding)).ToString("N2")</th>
+                        <th>@Rows.Sum(r => r.Debt).ToString("N2")</th>
+                        <th></th>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    }
+    else if (ActiveTab == "recon")
+    {
+        <div class="table-card">
+            <h2>Сверка расчёта и банка</h2>
+            <p class="text-secondary">
+                Расхождение по каждому плательщику. Нулевой остаток вместе с выплатой — сходится.
+                Отрицательный остаток означает, что в банк ушло больше, чем начислено.
+                Здесь же правится сумма после выплаты: автоматический пересчёт её не меняет.
+            </p>
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Плательщик</th>
+                        <th>Начислено</th>
+                        <th>Выплачено</th>
+                        <th>Остаток</th>
+                        <th>Состояние</th>
+                        <th style="width:200px"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Rows)
+                    {
+                        <tr>
+                            <td>
+                                <span class="fw-semibold">@row.Name</span>
+                                <div>
+                                    @if (row.PaidAt is DateTime at)
+                                    {
+                                        <span class="text-secondary small">
+                                            выплачено @at.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)
+                                        </span>
+                                    }
+                                </div>
+                            </td>
+                            <td>@row.Accrued.ToString("N2")</td>
+                            <td>
+                                @row.Paid.ToString("N2")
+                                @if (row.Withheld > 0m)
+                                {
+                                    <div><span class="text-secondary small">+ удержано @row.Withheld.ToString("N2")</span></div>
+                                }
+                            </td>
+                            <td>@row.Outstanding.ToString("N2")</td>
+                            <td>@StateOf(row)</td>
+                            <td class="text-end text-nowrap">
+                                @if (CanOperate)
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-primary"
+                                            @onclick="() => AskEdit(row)" disabled="@Busy">
+                                        Исправить вручную
+                                    </button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else if (ActiveTab == "debt")
+    {
+        <div class="table-card">
+            <h2>Должники</h2>
+            @if (Debts.Count == 0)
+            {
+                <p class="text-secondary mb-0">Долгов нет: никому не выплачено больше, чем начислено.</p>
+            }
+            else
+            {
+                <p class="text-secondary">
+                    Переплата образовалась, когда сумму уменьшили после выплаты. Деньги-то уже
+                    ушли, поэтому лишнее удерживается из следующих начислений, а не вычитается
+                    задним числом из платёжки.
+                </p>
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Плательщик</th>
+                            <th>Месяц</th>
+                            <th>Долг</th>
+                            <th>Погашено</th>
+                            <th>Остаток</th>
+                            <th>Примечание</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var debt in Debts)
+                        {
+                            <tr>
+                                <td>@debt.Name</td>
+                                <td>@debt.Period.ToString("MM.yyyy")</td>
+                                <td>@debt.Amount.ToString("N2")</td>
+                                <td>@debt.Settled.ToString("N2")</td>
+                                <td class="text-danger">@debt.Remaining.ToString("N2")</td>
+                                <td>@(debt.Note ?? "—")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="table-card">
+            <h2>История ручных правок</h2>
+            @if (Corrections.Count == 0)
+            {
+                <p class="text-secondary mb-0">
+                    За @Period.ToString("MMMM yyyy", CultureInfo.InvariantCulture) правок вручную не было.
+                </p>
+            }
+            else
+            {
+                <p class="text-secondary">
+                    Каждая правка хранит старую и новую сумму, автора и причину. Начисление
+                    пересчитывается, а эта история остаётся: по ней видно, как получилась
+                    итоговая цифра.
+                </p>
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Плательщик</th>
+                            <th>Было</th>
+                            <th>Стало</th>
+                            <th>Разница</th>
+                            <th>Причина</th>
+                            <th>Когда</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var c in Corrections)
+                        {
+                            <tr>
+                                <td>@c.Name</td>
+                                <td>@c.OldAccrued.ToString("N2")</td>
+                                <td>@c.NewAccrued.ToString("N2")</td>
+                                <td class="@(c.Delta < 0m ? "text-danger" : "text-success")">
+                                    @(c.Delta > 0m ? "+" : string.Empty)@c.Delta.ToString("N2")
+                                </td>
+                                <td>@(c.Reason ?? "—")</td>
+                                <td>@c.CreatedAt.ToString("dd.MM.yyyy HH:mm")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    }
+}
+
+@if (Pending is PayrollBankRow pending)
+{
+    <div class="bank-overlay" @onclick="CloseDialog">
+        <div class="bank-dialog" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
+            <h2 class="bank-dialog-title">Подтвердите выплату</h2>
+            <p class="text-secondary">
+                Будет создана запись в истории банка. Повторная выплата за этот месяц
+                этому плательщику невозможна, но факт перевода уже не отменить.
+            </p>
+            <table class="table table-sm">
+                <tbody>
+                    <tr><td>Плательщик</td><td class="fw-semibold">@pending.Name</td></tr>
+                    <tr>
+                        <td>К выплате</td>
+                        <td class="fw-semibold">@pending.DueNow.ToString("N2")</td>
+                    </tr>
+                    @if (pending.Debt > 0m)
+                    {
+                        <tr>
+                            <td>Удержание в счёт долга</td>
+                            <td>@Withheld(pending).ToString("N2")</td>
+                        </tr>
+                    }
+                    @if (Withheld(pending) > 0m && pending.DueNow <= 0m)
+                    {
+                        <tr>
+                            <td colspan="2">
+                                <span class="text-secondary small">
+                                    Долга хватает на всю выплату: в банк не переводится ничего,
+                                    период закрывается удержанием.
+                                </span>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <div class="d-flex justify-content-end gap-2">
+                <button type="button" class="btn btn-outline-secondary" @onclick="CloseDialog" disabled="@Busy">
+                    Отмена
+                </button>
+                <button type="button" class="btn btn-success" @onclick="ConfirmPayAsync" disabled="@Busy">
+                    @(pending.DueNow > 0m
+                        ? $"Перевести {pending.DueNow:N2}"
+                        : "Закрыть выплату долгом")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+else if (Editing is PayrollBankRow edit)
+{
+    <div class="bank-overlay" @onclick="CloseDialog">
+        <div class="bank-dialog" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
+            <h2 class="bank-dialog-title">Исправить сумму вручную</h2>
+            <p class="text-secondary">
+                Плательщик @edit.Name. Сейчас начислено @edit.Accrued.ToString("N2"),
+                выплачено @edit.Paid.ToString("N2").
+            </p>
+            @if (edit.Paid > 0m)
+            {
+                <div class="alert alert-warning">
+                    Выплата уже состоялась. Уменьшение суммы не вернёт деньги, а запишет переплату
+                    как долг: его удержат из следующих начислений.
+                </div>
+            }
+            <div class="mb-2">
+                <label class="form-label" for="edit_total">Новая сумма за месяц</label>
+                <input id="edit_total" type="text" inputmode="decimal" class="form-control"
+                       value="@EditInput" @onchange="e => EditInput = e.Value?.ToString() ?? string.Empty" />
+                @if (EditError is not null)
+                {
+                    <div class="text-danger small mt-1">@EditError</div>
+                }
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="edit_reason">Причина</label>
+                <input id="edit_reason" type="text" maxlength="300" class="form-control"
+                       placeholder="например: пересчитали часы" @bind="EditReason" />
+            </div>
+            <div class="d-flex justify-content-end gap-2">
+                <button type="button" class="btn btn-outline-secondary" @onclick="CloseDialog" disabled="@Busy">
+                    Отмена
+                </button>
+                <button type="button" class="btn btn-primary" @onclick="ConfirmEditAsync" disabled="@Busy">
+                    Сохранить правку
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<PayrollBankRow>? Rows;
+    private IReadOnlyList<PayrollDebtRow> Debts = Array.Empty<PayrollDebtRow>();
+    private IReadOnlyList<PayrollCorrectionRow> Corrections = Array.Empty<PayrollCorrectionRow>();
+
+    private DateTime Period = PayrollService.DefaultPeriod;
+    private string PeriodInput = string.Empty;
+    private string? Message;
+    private string? Error;
+    private bool Busy;
+    private bool CanOperate;
+
+    private string ActiveTab = "calc";
+    private PayrollBankRow? Pending;
+    private PayrollBankRow? Editing;
+    private string EditInput = string.Empty;
+    private string? EditError;
+    private string? EditReason;
+
+    private sealed record TabDef(string Id, string Title, int Count);
+
+    private IReadOnlyList<TabDef> Tabs => new[]
+    {
+        new TabDef("calc", "Расчёт", Rows?.Count ?? 0),
+        new TabDef("recon", "Сверка", Rows?.Count(r => r.Paid > 0m && r.Outstanding != 0m) ?? 0),
+        new TabDef("debt", "Должники", Debts.Count),
+        new TabDef("history", "История правок", Corrections.Count)
+    };
+
+    private decimal PayableTotal => Rows?.Sum(r => r.DueNow) ?? 0m;
+
+    private int PayableCount => Rows?.Count(r => r.DueNow > 0m) ?? 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        ReadPeriodFromQuery();
+        await LoadAsync();
+    }
+
+    /// <summary>
+    /// Месяц приходит в ссылке с расчётного листа, поэтому первый экран банка
+    /// открывается сразу на нужном периоде, а не на текущем месяце.
+    /// </summary>
+    private void ReadPeriodFromQuery()
+    {
+        var query = Navigation.Uri;
+        var index = query.IndexOf("period=", StringComparison.OrdinalIgnoreCase);
+        if (index < 0)
+        {
+            return;
+        }
+
+        var raw = new string(query[(index + "period=".Length)..]
+            .TakeWhile(c => !char.IsWhiteSpace(c) && c != '&' && c != '#')
+            .ToArray());
+
+        if (DateTime.TryParseExact(Uri.UnescapeDataString(raw), "yyyy-MM",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+        {
+            Period = PayPeriod.MonthStart(parsed);
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        CanOperate = await PayrollSvc.CanOperateMoneyAsync();
+        Rows = await PayrollSvc.GetBankRowsAsync(Period);
+        Debts = await PayrollSvc.GetDebtsAsync();
+        Corrections = await PayrollSvc.GetCorrectionsAsync(Period);
+        PeriodInput = Period.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    }
+
+    private async Task OnPeriodChangedAsync()
+    {
+        Message = null;
+        Error = null;
+
+        if (DateTime.TryParseExact(PeriodInput, "yyyy-MM", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var parsed))
+        {
+            Period = PayPeriod.MonthStart(parsed);
+        }
+        else
+        {
+            Error = "Не удалось разобрать месяц. Ожидается формат ГГГГ-ММ.";
+        }
+
+        await LoadAsync();
+    }
+
+    private void AskPay(PayrollBankRow row) => Pending = row;
+
+    private void AskEdit(PayrollBankRow row)
+    {
+        Editing = row;
+        EditInput = row.Accrued.ToString("0.00", CultureInfo.InvariantCulture);
+        EditError = null;
+        EditReason = null;
+    }
+
+    private void CloseDialog()
+    {
+        Pending = null;
+        Editing = null;
+        EditError = null;
+    }
+
+    /// <summary>
+    /// Сколько уйдёт в счёт долга при этой выплате. Долг может быть больше
+    /// остатка — тогда платёж полностью закроется удержанием, и перевода в
+    /// банк не будет вовсе.
+    /// </summary>
+    private static decimal Withheld(PayrollBankRow row)
+        => Math.Min(row.Debt, Math.Max(0m, row.Outstanding));
+
+    private string StateOf(PayrollBankRow row)
+    {
+        if (row.Paid == 0m)
+        {
+            return "не выплачено";
+        }
+        if (row.Outstanding < 0m)
+        {
+            return "переплата";
+        }
+        if (row.Outstanding == 0m)
+        {
+            return "сходится";
+        }
+        return "недоплата";
+    }
+
+    private async Task ConfirmPayAsync()
+    {
+        if (Pending is not PayrollBankRow row)
+        {
+            return;
+        }
+
+        await RunAsync(() => PayrollSvc.PayToPartyAsync(Period, row.PartyId));
+        CloseDialog();
+    }
+
+    private async Task PayAllAsync()
+    {
+        if (Rows is null)
+        {
+            return;
+        }
+
+        var pending = Rows.Where(r => r.DueNow > 0m).ToList();
+        Busy = true;
+        Message = null;
+        Error = null;
+        var paid = 0;
+        var failed = new List<string>();
+        try
+        {
+            foreach (var row in pending)
+            {
+                var result = await PayrollSvc.PayToPartyAsync(Period, row.PartyId);
+                if (result.Ok)
+                {
+                    paid++;
+                }
+                else
+                {
+                    failed.Add($"{row.Name}: {result.Message}");
+                }
+            }
+        }
+        finally
+        {
+            await LoadAsync();
+            Busy = false;
+        }
+
+        if (failed.Count == 0)
+        {
+            Message = $"Выплачено плательщиков: {paid}.";
+        }
+        else
+        {
+            Error = $"Выплачено {paid} из {pending.Count}. Не получилось: {string.Join("; ", failed)}";
+        }
+    }
+
+    private async Task ConfirmEditAsync()
+    {
+        if (Editing is not PayrollBankRow row)
+        {
+            return;
+        }
+
+        var parsed = PayrollService.ParseAmount(EditInput);
+        if (!parsed.Ok)
+        {
+            EditError = parsed.Error;
+            return;
+        }
+        if (parsed.Value is not decimal amount)
+        {
+            EditError = "Сумма не задана.";
+            return;
+        }
+
+        var partyId = row.PartyId;
+        await RunAsync(() => PayrollSvc.ApplyManualEditAsync(Period, partyId, amount, EditReason));
+        CloseDialog();
+    }
+
+    private async Task RunAsync(Func<Task<PayrollResult>> action)
+    {
+        if (Busy)
+        {
+            return;
+        }
+
+        Busy = true;
+        Message = null;
+        Error = null;
+        try
+        {
+            var result = await action();
+            if (result.Ok)
+            {
+                Message = result.Message;
+            }
+            else
+            {
+                Error = result.Message;
+            }
+        }
+        catch (Exception ex)
+        {
+            Error = $"Ошибка: {ex.Message}";
+        }
+        finally
+        {
+            await LoadAsync();
+            Busy = false;
+        }
+    }
+}

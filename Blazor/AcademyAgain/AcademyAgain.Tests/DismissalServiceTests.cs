@@ -416,6 +416,142 @@ namespace AcademyAgain.Tests
 				.SingleAsync(s => s.party_id == partyId && s.period == period);
 			Assert.True(row.received);
 			Assert.Equal(12_345m, row.accrued);
+
+			// Выплата при увольнении идёт через банк, а не мимо него: иначе она
+			// жила бы отдельно от остальных выплат и не попала бы в сверку.
+			var payment = await check.BankPayments.AsNoTracking()
+				.SingleAsync(b => b.party_id == partyId && b.period == period);
+			Assert.Equal(12_345m, payment.amount);
+			Assert.Equal(db.Admin, payment.paid_by);
+		}
+
+		[Fact]
+		public async Task Модератор_увольняет_и_начисляет_даже_без_прав_бухгалтера()
+		{
+			await db.ResetAsync();
+			SetRole("teacher1", TeacherRole);
+			var partyId = await PartyForUserAsync(db.UserId("teacher1"));
+			var period = PayrollService.DefaultPeriod;
+
+			// Право увольнять и право наполнять расчёт — разные вещи: модератор
+			// входит в Recruiting, но не администратор и не бухгалтер. Начисление
+			// при увольнении идёт внутренним путём, иначе увольнение упало бы с
+			// отказом по роли и ушедший остался бы с невыданным остатком.
+			Assert.False(await db.Payroll("moderator1").CanManageAsync());
+
+			var result = await db.Dismissals("moderator1")
+				.DismissAsync(db.Moderator, db.UserId("teacher1"), "причина");
+
+			Assert.True(result.Ok, result.Message);
+
+			using var check = db.NewContext();
+			var rows = await check.Salary.AsNoTracking()
+				.Where(s => s.party_id == partyId && s.period == period)
+				.ToListAsync();
+			Assert.NotEmpty(rows);
+			Assert.All(rows, row => Assert.True(row.received));
+		}
+
+		[Fact]
+		public async Task Увольнение_не_выплачивает_повторно_уже_выданное()
+		{
+			await db.ResetAsync();
+			SetRole("teacher1", TeacherRole);
+			var partyId = await PartyForUserAsync(db.UserId("teacher1"));
+			var period = PayrollService.DefaultPeriod;
+
+			using (var context = db.NewContext())
+			{
+				context.PayPeriods.Add(new PayPeriod
+				{
+					period = period,
+					status = PayPeriod.StatusApproved,
+					approved_at = DateTime.Now,
+					approved_by = db.Admin,
+					is_deleted = false
+				});
+				context.Salary.Add(new Salary
+				{
+					party_id = partyId,
+					period = period,
+					kind = PayrollKinds.Base,
+					accrued = 12_345m,
+					received = true,
+					paid_at = DateTime.Now,
+					is_deleted = false
+				});
+				context.BankPayments.Add(new BankPayment
+				{
+					party_id = partyId,
+					period = period,
+					amount = 12_345m,
+					paid_at = DateTime.Now,
+					paid_by = db.Admin,
+					is_deleted = false
+				});
+				await context.SaveChangesAsync();
+			}
+
+			var result = await db.Dismissals("admin").DismissAsync(db.Admin, db.UserId("teacher1"), "причина");
+
+			Assert.True(result.Ok, result.Message);
+			using var check = db.NewContext();
+			Assert.Equal(12_345m, await check.BankPayments
+				.Where(b => b.party_id == partyId && b.period == period)
+				.SumAsync(b => b.amount));
+		}
+
+		[Fact]
+		public async Task Увольнение_гасит_долг_из_остатка()
+		{
+			await db.ResetAsync();
+			SetRole("teacher1", TeacherRole);
+			var partyId = await PartyForUserAsync(db.UserId("teacher1"));
+			var period = PayrollService.DefaultPeriod;
+
+			using (var context = db.NewContext())
+			{
+				context.PayPeriods.Add(new PayPeriod
+				{
+					period = period,
+					status = PayPeriod.StatusApproved,
+					approved_at = DateTime.Now,
+					approved_by = db.Admin,
+					is_deleted = false
+				});
+				context.Salary.Add(new Salary
+				{
+					party_id = partyId,
+					period = period,
+					kind = PayrollKinds.Base,
+					accrued = 10_000m,
+					received = false,
+					is_deleted = false
+				});
+				context.PayrollDebts.Add(new PayrollDebt
+				{
+					party_id = partyId,
+					period = PayPeriod.MonthStart(period).AddMonths(-1),
+					amount = 4_000m,
+					settled_amount = 0m,
+					created_at = DateTime.Now,
+					note = "переплата за прошлый месяц",
+					is_deleted = false
+				});
+				await context.SaveChangesAsync();
+			}
+
+			var result = await db.Dismissals("admin").DismissAsync(db.Admin, db.UserId("teacher1"), "причина");
+
+			Assert.True(result.Ok, result.Message);
+			using var check = db.NewContext();
+			var payment = await check.BankPayments.AsNoTracking()
+				.SingleAsync(b => b.party_id == partyId && b.period == period);
+			Assert.Equal(6_000m, payment.amount);
+			Assert.Equal(4_000m, payment.withheld);
+			Assert.Equal(0m, await check.PayrollDebts
+				.Where(d => d.party_id == partyId)
+				.SumAsync(d => d.amount - d.settled_amount));
 		}
 
 		#endregion

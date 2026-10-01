@@ -52,7 +52,7 @@ namespace AcademyAgain.Tests
 		}
 
 		public PayrollService Payroll(string username)
-			=> new(Factory, AuditFor(username));
+			=> new(Factory, AuditFor(username), CurrentUserFor(username));
 
 		/// <summary>
 		/// Увольнение ходит в расчёт за доплатой, поэтому нужен настоящий
@@ -61,8 +61,9 @@ namespace AcademyAgain.Tests
 		/// </summary>
 		public DismissalService Dismissals(string username)
 		{
-			var audit = AuditFor(username);
-			return new DismissalService(Factory, new PayrollService(Factory, audit), audit);
+			var current = CurrentUserFor(username);
+			var audit = new AuditLogger(current);
+			return new DismissalService(Factory, new PayrollService(Factory, audit, current), audit);
 		}
 
 		/// <summary>user_id по логину. Ноль, если пользователя нет.</summary>

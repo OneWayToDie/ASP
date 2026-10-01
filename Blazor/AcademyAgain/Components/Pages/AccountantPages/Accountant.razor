@@ -1,5 +1,5 @@
 @page "/accountant"
-@attribute [Authorize(Policy = "Payroll")]
+@attribute [Authorize(Policy = "AccountantPanel")]
 @rendermode InteractiveServer
 @using System.Globalization
 @using AcademyAgain.Models
@@ -18,6 +18,8 @@
                value="@PeriodInput" @onchange="OnPeriodChangedAsync" />
         <a class="btn btn-primary" href="@PayrollHref">Открыть расчёт зарплаты</a>
         <a class="btn btn-outline-primary" href="@PaymentsHref">Оплата обучения</a>
+        <a class="btn btn-outline-primary" href="@BankHref">Банк: выплаты</a>
+        <a class="btn btn-outline-primary" href="@TeacherLoadHref">Нагрузка преподавателей</a>
     </div>
 </div>
 
@@ -57,6 +59,38 @@
                 </tbody>
             </table>
         }
+    </div>
+}
+
+@if (Overpayments.Count > 0)
+{
+    <div class="table-card mb-3">
+        <h2>Переплаты плательщиков</h2>
+        <p class="text-secondary small">
+            Остаток больше выплаты за месяц. Зачитывается при следующей выплате
+            или вручную через банк выплат.
+        </p>
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Плательщик</th>
+                    <th>Месяц</th>
+                    <th>Переплата</th>
+                    <th>Комментарий</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var d in Overpayments)
+                {
+                    <tr>
+                        <td>@d.Name</td>
+                        <td>@MonthLabel(d.Period)</td>
+                        <td class="fw-semibold">@d.Remaining.ToString("N2")</td>
+                        <td class="text-secondary">@(d.Note ?? "—")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
     </div>
 }
 
@@ -201,10 +235,16 @@ else
 
     private decimal TotalDebt;
     private List<(string StudentName, decimal Debt, int InvoicesCount)> Debtors = new();
+    private List<PayrollDebtRow> Overpayments = new();
     private int? Year = DateTime.Today.Year;
 
     private string PayrollHref => $"/admin/payroll?period={Period:yyyy-MM-dd}";
     private string PaymentsHref => $"/admin/student-payments?year={Year}";
+    private string BankHref => $"/admin/payroll/bank?period={Period:yyyy-MM}";
+    private string TeacherLoadHref => $"/reports/teacher-load?period={Period:yyyy-MM-dd}";
+
+    private static string MonthLabel(DateTime period)
+        => PayPeriod.MonthStart(period).ToString("MMMM yyyy", CultureInfo.GetCultureInfo("ru-RU"));
 
     protected override async Task OnInitializedAsync()
     {
@@ -224,6 +264,7 @@ else
         PeriodInput = Period.ToString("yyyy-MM", CultureInfo.InvariantCulture);
         TotalDebt = await PaymentsSvc.GetTotalDebtAsync(Year);
         Debtors = await PaymentsSvc.GetTopDebtorsAsync(Year);
+        Overpayments = (await PayrollSvc.GetDebtsAsync()).ToList();
     }
 
     private async Task OnPeriodChangedAsync()

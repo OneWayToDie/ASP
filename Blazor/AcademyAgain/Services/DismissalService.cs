@@ -154,12 +154,18 @@ namespace AcademyAgain.Services
 					.AnyAsync(p => p.period == period && p.status == PayPeriod.StatusApproved);
 
 				// Начислять можно только в черновике: по утверждённому периоду
-				// AccrueAsync отвечает отказом. Но и тормозить из-за этого
+				// начисление отвечает отказом. Но и тормозить из-за этого
 				// увольнением нельзя — если месяц уже утверждён, суммы в нём
 				// окончательные, остаётся выплатить невыданное.
+				//
+				// Здесь AccrueCoreAsync, а не AccrueAsync: права увольнения уже
+				// проверены выше по политике Recruiting, куда входит и
+				// работодатель. Требовать от него прав бухгалтера нельзя —
+				// увольнение обязано закрыть остаток любому, кто имеет право
+				// увольнять, иначе ушедшему остался бы долг в расчёте.
 				if (!isApproved)
 				{
-					var accrued = await payroll.AccrueAsync(period, party.party_id);
+					var accrued = await payroll.AccrueCoreAsync(period, party.party_id);
 					if (!accrued.Ok)
 					{
 						return DismissalResult.Fail(
@@ -167,25 +173,88 @@ namespace AcademyAgain.Services
 					}
 				}
 
-				var now = DateTime.Now;
-				var unpaid = await db.Salary
-					.Where(s => s.party_id == party.party_id && s.period == period && !s.received)
+				// Выплата при увольнении идёт через банк, а не через флаги у
+				// начислений: иначе выплата увольнения жила бы отдельно от всех
+				// остальных и не попадала бы в сверку.
+				//
+				// Утверждение периода здесь намеренно не проверяется. Обычная
+				// выплата требует утверждённого месяца, но увольнение обязано
+				// закрыть остаток независимо от состояния периода: иначе ушедшему
+				// остался бы долг в расчёте, и ведомость никогда бы не сошлась.
+				var bankPayment = await db.BankPayments
+					.FirstOrDefaultAsync(b => b.party_id == party.party_id && b.period == period);
+				var alreadySettled = bankPayment is null ? 0m : bankPayment.amount + bankPayment.withheld;
+
+				var accruedTotal = await db.Salary
+					.Where(s => s.party_id == party.party_id && s.period == period)
+					.SumAsync(s => s.accrued);
+
+				var debtRemaining = await db.PayrollDebts
+					.Where(d => d.party_id == party.party_id)
+					.SumAsync(d => d.amount - d.settled_amount);
+
+				var outstanding = accruedTotal - alreadySettled;
+				var withheldFinal = Math.Min(Math.Max(0m, debtRemaining), Math.Max(0m, outstanding));
+				var transferred = Math.Max(0m, outstanding - withheldFinal);
+
+				var debts = await db.PayrollDebts
+					.Where(d => d.party_id == party.party_id)
+					.OrderBy(d => d.created_at)
 					.ToListAsync();
 
-				// Здесь утверждение не проверяется намеренно. MarkPaidAsync требует
-				// утверждённого месяца, а увольнение обязано выплатить остаток
-				// независимо от состояния периода: иначе ушедшему остался бы долг
-				// в расчёте, и платёжная ведомость никогда бы не сошлась.
-				foreach (var row in unpaid)
+				var left = withheldFinal;
+				foreach (var debt in debts)
 				{
-					row.received = true;
-					row.paid_at = now;
+					if (left <= 0m)
+					{
+						break;
+					}
+
+					var remaining = debt.amount - debt.settled_amount;
+					if (remaining <= 0m)
+					{
+						continue;
+					}
+
+					var take = Math.Min(remaining, left);
+					debt.settled_amount += take;
+					left -= take;
 				}
 
-				finalPay = unpaid.Sum(s => s.accrued);
-				finalPayNote = unpaid.Count == 0
+				var now = DateTime.Now;
+				if (transferred > 0m || withheldFinal > 0m)
+				{
+					if (bankPayment is null)
+					{
+						bankPayment = new BankPayment
+						{
+							period = period,
+							party_id = party.party_id,
+							is_deleted = false
+						};
+						db.BankPayments.Add(bankPayment);
+					}
+
+					bankPayment.amount += transferred;
+					bankPayment.withheld += withheldFinal;
+					bankPayment.paid_at = now;
+					bankPayment.paid_by = actorId;
+					bankPayment.note = withheldFinal > 0m
+						? $"доплата при увольнении, удержано в счёт долга {withheldFinal:N2}"
+						: "доплата при увольнении";
+				}
+
+				await db.Salary
+					.Where(s => s.party_id == party.party_id && s.period == period)
+					.ExecuteUpdateAsync(s => s
+						.SetProperty(x => x.received, true)
+						.SetProperty(x => x.paid_at, now));
+
+				finalPay = transferred + withheldFinal;
+				finalPayNote = finalPay == 0m
 					? "доплат не было"
-					: $"доплата {finalPay:N2} (начислений {unpaid.Count})";
+					: $"доплата {finalPay:N2} (в банк {transferred:N2}"
+						+ (withheldFinal > 0m ? $", удержано {withheldFinal:N2}" : string.Empty) + ")";
 
 				party.is_deleted = true;
 			}

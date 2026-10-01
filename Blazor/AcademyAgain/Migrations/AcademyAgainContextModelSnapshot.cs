@@ -110,6 +110,49 @@ namespace AcademyAgain.Migrations
                     b.ToTable("AuditLogs");
                 });
 
+            modelBuilder.Entity("AcademyAgain.Models.BankPayment", b =>
+                {
+                    b.Property<long>("payment_id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("payment_id"));
+
+                    b.Property<decimal>("amount")
+                        .HasColumnType("DECIMAL(18,2)");
+
+                    b.Property<bool>("is_deleted")
+                        .HasColumnType("BIT");
+
+                    b.Property<string>("note")
+                        .HasColumnType("NVARCHAR(300)");
+
+                    b.Property<DateTime>("paid_at")
+                        .HasColumnType("DATETIME");
+
+                    b.Property<int?>("paid_by")
+                        .HasColumnType("INT");
+
+                    b.Property<int>("party_id")
+                        .HasColumnType("INT");
+
+                    b.Property<DateTime>("period")
+                        .HasColumnType("DATE");
+
+                    b.Property<decimal>("withheld")
+                        .HasColumnType("DECIMAL(18,2)");
+
+                    b.HasKey("payment_id");
+
+                    b.HasIndex("paid_at");
+
+                    b.HasIndex("period", "party_id")
+                        .IsUnique()
+                        .HasFilter("[is_deleted] = 0");
+
+                    b.ToTable("BankPayments");
+                });
+
             modelBuilder.Entity("AcademyAgain.Models.CandidateRequest", b =>
                 {
                     b.Property<int>("id")
@@ -563,6 +606,95 @@ namespace AcademyAgain.Migrations
                     b.ToTable("PayPeriods");
                 });
 
+            modelBuilder.Entity("AcademyAgain.Models.PayrollCorrection", b =>
+                {
+                    b.Property<long>("correction_id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("correction_id"));
+
+                    b.Property<DateTime>("created_at")
+                        .HasColumnType("DATETIME");
+
+                    b.Property<int?>("created_by")
+                        .HasColumnType("INT");
+
+                    b.Property<decimal>("delta")
+                        .HasColumnType("DECIMAL(18,2)");
+
+                    b.Property<bool>("is_deleted")
+                        .HasColumnType("BIT");
+
+                    b.Property<byte>("kind")
+                        .HasColumnType("TINYINT");
+
+                    b.Property<decimal>("new_accrued")
+                        .HasColumnType("DECIMAL(18,2)");
+
+                    b.Property<decimal>("old_accrued")
+                        .HasColumnType("DECIMAL(18,2)");
+
+                    b.Property<int>("party_id")
+                        .HasColumnType("INT");
+
+                    b.Property<long?>("payment_id")
+                        .HasColumnType("BIGINT");
+
+                    b.Property<DateTime>("period")
+                        .HasColumnType("DATE");
+
+                    b.Property<string>("reason")
+                        .HasColumnType("NVARCHAR(300)");
+
+                    b.HasKey("correction_id");
+
+                    b.HasIndex("created_at");
+
+                    b.HasIndex("period", "party_id");
+
+                    b.ToTable("PayrollCorrections");
+                });
+
+            modelBuilder.Entity("AcademyAgain.Models.PayrollDebt", b =>
+                {
+                    b.Property<long>("debt_id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("debt_id"));
+
+                    b.Property<decimal>("amount")
+                        .HasColumnType("DECIMAL(18,2)");
+
+                    b.Property<DateTime>("created_at")
+                        .HasColumnType("DATETIME");
+
+                    b.Property<int?>("created_by")
+                        .HasColumnType("INT");
+
+                    b.Property<bool>("is_deleted")
+                        .HasColumnType("BIT");
+
+                    b.Property<string>("note")
+                        .HasColumnType("NVARCHAR(300)");
+
+                    b.Property<int>("party_id")
+                        .HasColumnType("INT");
+
+                    b.Property<DateTime>("period")
+                        .HasColumnType("DATE");
+
+                    b.Property<decimal>("settled_amount")
+                        .HasColumnType("DECIMAL(18,2)");
+
+                    b.HasKey("debt_id");
+
+                    b.HasIndex("party_id");
+
+                    b.ToTable("PayrollDebts");
+                });
+
             modelBuilder.Entity("AcademyAgain.Models.PayrollParty", b =>
                 {
                     b.Property<int>("party_id")
@@ -723,7 +855,7 @@ namespace AcademyAgain.Migrations
                         .HasColumnType("DECIMAL(18,2)");
 
                     b.Property<decimal?>("hours")
-                        .HasColumnType("DECIMAL(5,2)");
+                        .HasColumnType("DECIMAL(9,2)");
 
                     b.Property<bool>("is_deleted")
                         .HasColumnType("BIT");

@@ -2,6 +2,7 @@
 @attribute [Authorize(Policy = "TeacherLoadAccess")]
 @rendermode InteractiveServer
 @using Microsoft.EntityFrameworkCore
+@using System.Globalization
 @using AcademyAgain.Models
 @inject IDbContextFactory<AcademyAgainContext> DbFactory
 @inject NavigationManager NavigationManager
@@ -11,29 +12,21 @@
 <h1>Нагрузка преподавателя</h1>
 
 <div class="filter-bar d-flex flex-wrap align-items-center gap-2 mb-3">
-    <span class="filter-label">Период:</span>
-    <InputDate @bind-Value="fromDate" class="form-control filter-select" />
-    <span class="filter-label">—</span>
-    <InputDate @bind-Value="toDate" class="form-control filter-select" />
-    <span class="filter-divider"></span>
-    <span class="filter-label">Семестр:</span>
-    <select class="form-select filter-select" @bind="semesterFilter">
-        <option value="0">Все семестры</option>
-        @foreach (var semester in semesters)
-        {
-            <option value="@semester.semester_id">@semester.name</option>
-        }
-    </select>
-    <select class="form-select filter-select" @bind="teacherFilter">
-        <option value="0">Все преподаватели</option>
-        @foreach (var teacher in teachers)
-        {
-            <option value="@teacher.Key">@teacher.Value</option>
-        }
-    </select>
-    <button type="button" class="btn btn-sm btn-primary" @onclick="Apply">Применить</button>
-    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="Reset">Сбросить</button>
-</div>
+        <span class="filter-label">Период:</span>
+        <InputDate @bind-Value="fromDate" class="form-control filter-select" />
+        <span class="filter-label">—</span>
+        <InputDate @bind-Value="toDate" class="form-control filter-select" />
+        <span class="filter-divider"></span>
+        <select class="form-select filter-select" @bind="teacherFilter">
+            <option value="0">Все преподаватели</option>
+            @foreach (var teacher in teachers)
+            {
+                <option value="@teacher.Key">@teacher.Value</option>
+            }
+        </select>
+        <button type="button" class="btn btn-sm btn-primary" @onclick="Apply">Применить</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="Reset">Сбросить</button>
+    </div>
 
 <div class="list-actions mb-2">
     <button type="button" class="btn btn-outline-secondary" onclick="window.print()">Печать</button>
@@ -45,21 +38,23 @@
     <table class="table context-table">
         <thead>
             <tr>
-                <th>Преподаватель</th>
-                <th>Занятий</th>
-                <th>Часов</th>
-                <th>Проведено</th>
-                <th>% проведено</th>
-                <th>Начислено</th>
-            </tr>
+<th>Преподаватель</th>
+                    <th>Занятий</th>
+                    <th>Часов по расписанию</th>
+                    <th>Часов проведено</th>
+                    <th>Проведено</th>
+                    <th>% проведено</th>
+                    <th>Начислено за период</th>
+                </tr>
         </thead>
         <tbody>
             @foreach (var row in rows)
             {
                 <tr>
-                    <td><a class="table-link" href="@($"/teachers/details?teacher_id={row.TeacherId}")">@row.Name</a></td>
+                    <td><a class="table-link" href="@($"/teachers/card/{row.TeacherId}")">@row.Name</a></td>
                     <td>@row.Lessons</td>
                     <td>@row.Hours.ToString("0.##")</td>
+                    <td>@row.HoursSpent.ToString("0.##")</td>
                     <td>@row.Spent</td>
                     <td>@row.Percent</td>
                     <td>@row.Accrued.ToString("N2")</td>
@@ -73,6 +68,7 @@
                     <td>Итого</td>
                     <td>@TotalLessons</td>
                     <td>@TotalHours.ToString("0.##")</td>
+                    <td>@TotalHoursSpent.ToString("0.##")</td>
                     <td>@TotalSpent</td>
                     <td>@TotalPercent</td>
                     <td>@TotalAccrued.ToString("N2")</td>
@@ -83,35 +79,47 @@
 }
 else
 {
-    <p>Нет данных за выбранный период.</p>
+    <p>В базе нет преподавателей.</p>
 }
 
 <div class="mt-3">
-    <a href="/admin/payroll">Назад к расчёту зарплаты</a>
+    <a href="@PayrollHref">Назад к расчёту зарплаты</a>
 </div>
 
 @code {
     private DateTime fromDate = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
     private DateTime toDate = DateTime.Today;
     private int teacherFilter;
-    private int semesterFilter;
 
     private Dictionary<int, string> teachers = new();
-    private List<Models.Semester> semesters = new();
     private List<TeacherLoadRow> rows = new();
 
     private int TotalLessons;
     private int TotalSpent;
     private decimal TotalHours;
+    private decimal TotalHoursSpent;
     private decimal TotalAccrued;
     private string TotalPercent => TotalLessons > 0 ? $"{TotalSpent * 100.0d / TotalLessons:0.#}" : "—";
 
+    private string PayrollHref => $"/admin/payroll?period={PayPeriod.MonthStart(toDate):yyyy-MM-dd}";
+
     protected override async Task OnInitializedAsync()
     {
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(NavigationManager.Uri).Query);
+        if (query.TryGetValue("period", out var raw)
+            && DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+        {
+            var month = PayPeriod.MonthStart(parsed);
+            fromDate = month;
+            toDate = month.AddMonths(1).AddDays(-1);
+        }
+
         await using var context = DbFactory.CreateDbContext();
+        // Имя берём из самой сущности, а не через TeacherName(id): тот ищет
+        // его в этом же словаре, который на момент построения ещё пуст, и
+        // возвращал №id вместо ФИО — и в таблице, и в списке фильтра.
         teachers = (await context.Teachers.OrderBy(t => t.last_name).ToListAsync())
-            .ToDictionary(t => t.teacher_id, t => TeacherName(t.teacher_id));
-        semesters = await context.Semesters.AsNoTracking().OrderBy(m => m.start_date).ToListAsync();
+            .ToDictionary(t => t.teacher_id, TeacherName);
         await Apply();
     }
 
@@ -123,7 +131,6 @@ else
         var to = toDate.Date;
         var schedule = await context.Schedule
             .Where(s => (teacherFilter == 0 || s.teacher == teacherFilter)
-                && (semesterFilter == 0 || s.semester_id == semesterFilter)
                 && s.date.HasValue
                 && s.date.Value.Date >= from
                 && s.date.Value.Date <= to)
@@ -134,8 +141,13 @@ else
             .Select(p => new { TeacherId = p.teacher_id!.Value, p.party_id })
             .ToDictionaryAsync(x => x.TeacherId, x => x.party_id);
 
+        // Начисления берём только за месяцы выбранного периода, иначе сумма
+        // разойдётся с расчётным листом за тот же месяц.
+        var periodFrom = PayPeriod.MonthStart(from);
+        var periodTo = PayPeriod.MonthStart(to);
         var salaryOfParty = await context.Salary
             .Where(s => teacherFilter == 0 || partyOfTeacher.Values.Contains(s.party_id))
+            .Where(s => s.period >= periodFrom && s.period <= periodTo)
             .GroupBy(s => s.party_id)
             .Select(g => new { PartyId = g.Key, Total = g.Sum(x => x.accrued) })
             .ToDictionaryAsync(x => x.PartyId, x => x.Total);
@@ -156,22 +168,24 @@ else
                 Lessons = schedule.Count(s => s.teacher == id),
                 Spent = schedule.Count(s => s.teacher == id && s.spent),
                 Hours = schedule.Where(s => s.teacher == id).Sum(s => s.duration_min) / 60.0m,
+                HoursSpent = RoundedHours(schedule.Where(s => s.teacher == id && s.spent)),
                 Accrued = accrued.TryGetValue(id, out var total) ? total : 0
             });
         }
 
-        rows.RemoveAll(r => r.Lessons == 0 && r.Accrued == 0);
-
+        // Преподавателей без занятий и начислений не прячем: пустая строка в
+        // отчёте честнее молчаливого обрезания таблицы — по итогам не видно,
+        // что кто-то в периоде не работал.
         TotalLessons = rows.Sum(r => r.Lessons);
         TotalSpent = rows.Sum(r => r.Spent);
         TotalHours = rows.Sum(r => r.Hours);
+        TotalHoursSpent = rows.Sum(r => r.HoursSpent);
         TotalAccrued = rows.Sum(r => r.Accrued);
     }
 
     private async Task Reset()
     {
         teacherFilter = 0;
-        semesterFilter = 0;
         fromDate = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
         toDate = DateTime.Today;
         await Apply();
@@ -181,7 +195,7 @@ else
     {
         var result = new List<string?[]>
         {
-            new[] { "Преподаватель", "Занятий", "Часов", "Проведено", "% проведено", "Начислено" }
+            new[] { "Преподаватель", "Занятий", "Часов по расписанию", "Часов проведено", "Проведено", "% проведено", "Начислено за период" }
         };
         foreach (var row in rows)
         {
@@ -190,6 +204,7 @@ else
                 row.Name,
                 row.Lessons.ToString(),
                 row.Hours.ToString("0.##"),
+                row.HoursSpent.ToString("0.##"),
                 row.Spent.ToString(),
                 row.Percent,
                 row.Accrued.ToString("N2")
@@ -201,6 +216,13 @@ else
     private string TeacherName(int id)
         => teachers.TryGetValue(id, out var name) ? name : $"№{id}";
 
+    /// <summary>
+    /// Часы проведённых занятий округляются так же, как в расчёте зарплаты,
+    /// иначе колонки не сойдутся при сверке.
+    /// </summary>
+    private static decimal RoundedHours(IEnumerable<Schedule> lessons)
+        => Math.Round(lessons.Sum(s => s.duration_min) / 60.0m, 2, MidpointRounding.AwayFromZero);
+
     private static string TeacherName(Teacher t)
         => string.Join(" ", new[] { t.last_name, t.first_name, t.middle_name }.Where(p => !string.IsNullOrWhiteSpace(p)));
 
@@ -211,6 +233,7 @@ else
         public int Lessons { get; set; }
         public int Spent { get; set; }
         public decimal Hours { get; set; }
+        public decimal HoursSpent { get; set; }
         public decimal Accrued { get; set; }
         public string Percent => Lessons > 0 ? $"{Spent * 100.0d / Lessons:0.#}" : "—";
     }

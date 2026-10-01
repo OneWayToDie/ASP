@@ -27,7 +27,10 @@ namespace AcademyAgain.Models
 		[Column(TypeName = "TINYINT")]
 		public int kind { get; set; }
 
-		[Column(TypeName = "DECIMAL(5,2)")]
+		// DECIMAL(9,2), а не (5,2): при (5,2) предел 999,99 часов, и преподаватель
+		// с 1000+ часов ронял ArithmeticOverflowException на сохранении, то есть
+		// падал весь расчёт за месяц сразу для всех плательщиков.
+		[Column(TypeName = "DECIMAL(9,2)")]
 		public decimal? hours { get; set; }
 
 		[Required]

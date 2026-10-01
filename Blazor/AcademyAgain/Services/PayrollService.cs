@@ -1,4 +1,5 @@
 using System.Data;
+using System.Globalization;
 using AcademyAgain.Helpers;
 using AcademyAgain.Models;
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +22,7 @@ namespace AcademyAgain.Services
 		decimal BaseAccrued,
 		decimal HoursAccrued,
 		decimal ManualAccrued,
+		decimal CorrectionAccrued,
 		decimal Total,
 		decimal Paid,
 		bool IsPaid,
@@ -65,13 +67,63 @@ namespace AcademyAgain.Services
 		decimal TotalHours,
 		int WarningsCount);
 
-	/// <summary>Результат операции: сообщение для пользователя и признак успеха.</summary>
+		/// <summary>Результат операции: сообщение для пользователя и признак успеха.</summary>
 	public sealed record PayrollResult(bool Ok, string Message)
 	{
 		public static PayrollResult Success(string message) => new(true, message);
 
 		public static PayrollResult Fail(string message) => new(false, message);
 	}
+
+	/// <summary>Результат разбора денежной суммы: значение либо причина отказа.</summary>
+	public readonly record struct AmountParseResult(bool Ok, decimal? Value, string? Error)
+	{
+		public static AmountParseResult Empty => new(true, null, null);
+
+		public static AmountParseResult Parsed(decimal value) => new(true, value, null);
+
+		public static AmountParseResult Invalid(string error) => new(false, null, error);
+	}
+
+	/// <summary>Строка банковской сверки: расчёт против фактических выплат.</summary>
+	public sealed record PayrollBankRow(
+		int PartyId,
+		string Name,
+		string RoleName,
+		decimal Accrued,
+		decimal Paid,
+		decimal Withheld,
+		decimal Outstanding,
+		decimal Debt,
+		decimal DueNow,
+		bool IsPaid,
+		DateTime? PaidAt,
+		int? PaidBy);
+
+	/// <summary>Должник с остатком долга и расшифровкой.</summary>
+	public sealed record PayrollDebtRow(
+		long DebtId,
+		int PartyId,
+		string Name,
+		DateTime Period,
+		decimal Amount,
+		decimal Settled,
+		decimal Remaining,
+		string? Note,
+		DateTime CreatedAt);
+
+	/// <summary>Запись об истории ручных правок.</summary>
+	public sealed record PayrollCorrectionRow(
+		long CorrectionId,
+		int PartyId,
+		string Name,
+		DateTime Period,
+		decimal OldAccrued,
+		decimal NewAccrued,
+		decimal Delta,
+		string? Reason,
+		DateTime CreatedAt,
+		int? CreatedBy);
 
 	/// <summary>
 	/// Расчёт зарплаты. Оклад пропорционален hire_date, часы берутся из
@@ -82,15 +134,101 @@ namespace AcademyAgain.Services
 	/// </summary>
 	public class PayrollService(
 		IDbContextFactory<AcademyAgainContext> dbFactory,
-		AuditLogger audit)
+		AuditLogger audit,
+		CurrentUser currentUser)
 	{
-		/// <summary>Виды, которые вводит бухгалтер вручную.</summary>
+		/// <summary>
+		/// Виды, которые вводит бухгалтер вручную как отдельные строки.
+		/// Корректировка сюда не входит намеренно: её создаёт только
+		/// ApplyManualEditAsync, где вместе со строкой пишется запись в историю
+		/// и пересчитывается долг. Через AddManualAsync она прошла бы молча —
+		/// сумма изменилась бы, а следствия в истории и сверке не появились бы.
+		/// </summary>
 		public static readonly int[] ManualKinds = PayrollKinds.All
-			.Where(k => k != PayrollKinds.Legacy && !PayrollKinds.IsAutomatic(k))
+			.Where(k => k != PayrollKinds.Legacy
+				&& k != PayrollKinds.Correction
+				&& !PayrollKinds.IsAutomatic(k))
 			.ToArray();
+
+		/// <summary>
+		/// Кто имеет право двигать деньги. Политика Payroll на странице включает
+		/// ещё модератора и работодателя, но выплата и правка сумм — это
+		/// операции над деньгами, поэтому проверка повторяется в сервисе: на
+		/// странице её легко обойти прямым вызовом, а страница не единственная
+		/// точка входа.
+		/// </summary>
+		private static readonly string[] MoneyRoles = { "admin", "accountant" };
+
+		/// <summary>
+		/// Кто имеет право наполнять расчёт: начислять, утверждать период,
+		/// менять ставки и ручные строки. Денег здесь ещё нет, но суммы всё
+		/// равно чужие: работодатель получает ведомость целиком, чтобы знать,
+		/// сколько он должен своим сотрудникам, и наполнять её он не должен.
+		/// Набор тот же, что и у денег, чтобы список прав не расползался.
+		/// </summary>
+		private static readonly string[] ManageRoles = { "admin", "accountant" };
 
 		/// <summary>Месяц по умолчанию — предыдущий: расчёт делают после его окончания.</summary>
 		public static DateTime DefaultPeriod => PayPeriod.MonthStart(DateTime.Today).AddMonths(-1);
+
+		/// <summary>
+		/// Проверка права на операции с деньгами. Возвращает текст отказа или
+		/// null, если роль подходит.
+		/// </summary>
+		private Task<string?> CheckMoneyRoleAsync()
+			=> CheckRoleAsync(MoneyRoles, "Оплачивать зарплату и править суммы может только администратор или бухгалтер.");
+
+		/// <summary>
+		/// Проверка права наполнять расчёт: начисления, утверждение, ставки,
+		/// ручные строки.
+		/// </summary>
+		private Task<string?> CheckManageRoleAsync()
+			=> CheckRoleAsync(ManageRoles, "Начислять, утверждать и править расчёт может только администратор или бухгалтер.");
+
+		/// <summary>
+		/// Проверка роли по списку допустимых имён. Роль берётся из БД, а не из
+		/// claim: у клиента их нет. Возвращает текст отказа или null, если роль
+		/// подходит.
+		/// </summary>
+		private async Task<string?> CheckRoleAsync(string[] allowed, string message)
+		{
+			var id = await currentUser.GetIdAsync();
+			if (id is null)
+			{
+				return "Пользователь не найден. Войдите в систему.";
+			}
+
+			await using var db = await dbFactory.CreateDbContextAsync();
+			var role = await db.Users.AsNoTracking()
+				.Where(u => u.user_id == id.Value)
+				.Select(u => u.role_id)
+				.FirstOrDefaultAsync();
+
+			var roleName = await db.Roles.AsNoTracking()
+				.Where(r => r.role_id == role)
+				.Select(r => r.role_name)
+				.FirstOrDefaultAsync();
+
+			return allowed.Contains(roleName ?? string.Empty)
+				? null
+				: message;
+		}
+
+		/// <summary>
+		/// Может ли текущий пользователь платить и править суммы. Экранам нужно
+		/// знать это до нажатия кнопки, чтобы не показывать действие, которое
+		/// сервис всё равно отклонит. Проверка в сервисе остаётся обязательной:
+		/// этот метод — про интерфейс, а не про безопасность.
+		/// </summary>
+		public async Task<bool> CanOperateMoneyAsync()
+			=> await CheckMoneyRoleAsync() is null;
+
+		/// <summary>
+		/// То же для расчёта: можно ли начислять, утверждать и править ставки.
+		/// Экран расчётного листа скрывает непроходимые действия этим флагом.
+		/// </summary>
+		public async Task<bool> CanManageAsync()
+			=> await CheckManageRoleAsync() is null;
 
 		/// <summary>Расчётный лист. Только чтение, ничего не меняет.</summary>
 		public async Task<PayrollSheet> GetSheetAsync(DateTime period)
@@ -120,6 +258,19 @@ namespace AcademyAgain.Services
 				.Where(s => s.period == period)
 				.Select(s => new { s.payment_id, s.party_id, s.kind, s.accrued, s.received, s.paid_at, s.note })
 				.ToListAsync();
+
+			// Выплаченная сумма берётся из банка, а не из флага у начислений:
+			// пересчёт зарплаты не должен уметь «отменить» уже отправленные деньги.
+			// Флаг received остаётся для совместимости со старыми записями.
+			var bankPaid = await db.BankPayments
+				.AsNoTracking()
+				.Where(b => b.period == period)
+				.GroupBy(b => b.party_id)
+				.Select(g => new PaidTotal(
+					g.Key,
+					g.Sum(x => x.amount),
+					g.Sum(x => x.withheld)))
+				.ToDictionaryAsync(x => x.PartyId, x => x);
 
 			var rows = new List<PayrollPartyRow>(parties.Count);
 			foreach (var p in parties)
@@ -170,9 +321,21 @@ namespace AcademyAgain.Services
 					warnings.Add("почасовая модель без преподавателя, часы не считаются");
 				}
 
+				var paidAmount = bankPaid.TryGetValue(p.PartyId, out var paidFromBank)
+					? paidFromBank.Amount + paidFromBank.Withheld
+					: 0m;
+
 				var baseAccrued = own.Where(x => x.kind == PayrollKinds.Base).Sum(x => x.accrued);
 				var hoursAccrued = own.Where(x => x.kind == PayrollKinds.Hours).Sum(x => x.accrued);
 				var manualAccrued = own.Where(x => ManualKinds.Contains(x.kind)).Sum(x => x.accrued);
+				// Правка бухгалтера входит в итог. Раньше она попадала только
+				// в сумму банка, а лист её не видел: на листе была одна цифра,
+				// выплачивали другую. Итог — это то, что начислено по плательщику
+				// за месяц, независимо от того, какой строкой это посчитано.
+				var correctionAccrued = own
+					.Where(x => x.kind == PayrollKinds.Correction)
+					.Sum(x => x.accrued);
+				var rowTotal = baseAccrued + hoursAccrued + manualAccrued + correctionAccrued;
 				var (worked, total) = WorkedDays(p.HireDate, period);
 
 				rows.Add(new PayrollPartyRow(
@@ -190,9 +353,10 @@ namespace AcademyAgain.Services
 					baseAccrued,
 					hoursAccrued,
 					manualAccrued,
-					baseAccrued + hoursAccrued + manualAccrued,
-					own.Where(x => x.received).Sum(x => x.accrued),
-					own.Count > 0 && own.All(x => x.received),
+					correctionAccrued,
+					rowTotal,
+					paidAmount,
+					paidAmount > 0m,
 					isTeacher,
 					warnings));
 			}
@@ -248,20 +412,40 @@ namespace AcademyAgain.Services
 				rows,
 				manualRows,
 				legacy,
-				rows.Sum(r => r.BaseAccrued + r.HoursAccrued + r.ManualAccrued),
+				rows.Sum(r => r.Total),
 				rows.Sum(r => r.Paid),
-				rows.Sum(r => r.BaseAccrued + r.HoursAccrued + r.ManualAccrued - r.Paid),
+				rows.Sum(r => r.Total - r.Paid),
 				rows.Where(r => r.Hours is not null).Sum(r => r.Hours!.Value),
 				rows.Sum(r => r.Warnings.Count));
 		}
 
 		/// <summary>
-		/// Начисляет оклад и часы. Автоматические строки перезаписываются,
+		/// Начисляет оклад и часы. Проверяет право наполнять расчёт, поэтому
+		/// роль читается дважды: на экране и здесь.
+		/// </summary>
+		public async Task<PayrollResult> AccrueAsync(DateTime period, int? onlyPartyId = null)
+		{
+			if (await CheckManageRoleAsync() is string denied)
+			{
+				return PayrollResult.Fail(denied);
+			}
+
+			return await AccrueCoreAsync(period, onlyPartyId);
+		}
+
+		/// <summary>
+		/// Сам начёт без проверки прав. Автоматические строки перезаписываются,
 		/// поэтому повторный вызов не создаёт дублей. Без ставки плательщик
 		/// пропускается: в таблице это видно как замечание, а нулевое
 		/// начисление молча выглядело бы как «зарплата 0».
+		///
+		/// Вызывается из AccrueAsync и из DismissalService: увольнение
+		/// проверяет права само по политике Recruiting, куда входит и
+		/// работодатель, и обязано закрыть остаток даже по неутверждённому
+		/// месяцу. Поэтому требовать тут права бухгалтера нельзя —
+		/// увольнение просто перестало бы работать.
 		/// </summary>
-		public async Task<PayrollResult> AccrueAsync(DateTime period, int? onlyPartyId = null)
+		internal async Task<PayrollResult> AccrueCoreAsync(DateTime period, int? onlyPartyId = null)
 		{
 			period = PayPeriod.MonthStart(period);
 
@@ -272,6 +456,26 @@ namespace AcademyAgain.Services
 			if (payPeriod is not null && payPeriod.status == PayPeriod.StatusApproved)
 			{
 				return PayrollResult.Fail("Период утверждён. Сначала переоткрой его.");
+			}
+
+			// Деньги, ушедшие в банк, автоматический пересчёт отменить не может,
+			// поэтому по выплаченному периоду он отказывает целиком, а не
+			// молча меняет сумму под уже сделанным переводом. Нужна правка суммы
+			// вручную — она пишет историю и не трогает факт выплаты.
+			var paidParties = await db.BankPayments
+				.Where(b => b.period == period)
+				.Select(b => b.party_id)
+				.Distinct()
+				.ToListAsync();
+			if (paidParties.Count > 0)
+			{
+				var touched = onlyPartyId is int id && paidParties.Contains(id);
+				if (!touched)
+				{
+					return PayrollResult.Fail(
+						"По периоду уже была выплата: пересчёт не отменит перевод. "
+						+ "Поправь сумму вручную во вкладке «Сверка» банка.");
+				}
 			}
 
 			var parties = await db.PayrollParties
@@ -309,6 +513,9 @@ namespace AcademyAgain.Services
 				decimal? hours = p.TeacherId is int tid && teacherHours.TryGetValue(tid, out var th) ? th : null;
 
 				// Оклад. Строка создаётся только если оклад входит в модель.
+				// Prorate вернёт 0 без даты приёма, поэтому такая строка
+				// получит нулевое начисление и останется видимой в ведомости
+				// вместе с замечанием, а не исчезнет молча.
 				if (wantsSalary && p.Rate is > 0m)
 				{
 					Upsert(db, index, period, p.PartyId, PayrollKinds.Base,
@@ -388,6 +595,11 @@ namespace AcademyAgain.Services
 		public async Task<PayrollResult> AddManualAsync(
 			DateTime period, int partyId, int kind, decimal amount, string? note)
 		{
+			if (await CheckManageRoleAsync() is string denied)
+			{
+				return PayrollResult.Fail(denied);
+			}
+
 			period = PayPeriod.MonthStart(period);
 
 			if (!ManualKinds.Contains(kind))
@@ -453,6 +665,11 @@ namespace AcademyAgain.Services
 		/// <summary>Удаляет ручное начисление. Автоматические удалять нельзя.</summary>
 		public async Task<PayrollResult> RemoveManualAsync(DateTime period, long paymentId)
 		{
+			if (await CheckManageRoleAsync() is string denied)
+			{
+				return PayrollResult.Fail(denied);
+			}
+
 			period = PayPeriod.MonthStart(period);
 
 			await using var db = await dbFactory.CreateDbContextAsync();
@@ -490,6 +707,11 @@ namespace AcademyAgain.Services
 		/// </summary>
 		public async Task<PayrollResult> ApproveAsync(DateTime period, int? approverUserId)
 		{
+			if (await CheckManageRoleAsync() is string denied)
+			{
+				return PayrollResult.Fail(denied);
+			}
+
 			period = PayPeriod.MonthStart(period);
 
 			await using var db = await dbFactory.CreateDbContextAsync();
@@ -528,9 +750,19 @@ namespace AcademyAgain.Services
 		/// <summary>
 		/// Переоткрывает период. Начисления и отметки о выплате сохраняются,
 		/// сбрасывается только факт утверждения. Прежнее решение остаётся в аудите.
+		///
+		/// Период с выплатами переоткрыть нельзя: с переоткрытием снова
+		/// включается автоматический пересчёт, который затирает начисления, и уже
+		/// отправленные деньги остались бы без записи. Для таких случаев есть
+		/// ApplyManualEditAsync — он меняет итог, не трогая факт перевода.
 		/// </summary>
 		public async Task<PayrollResult> ReopenAsync(DateTime period)
 		{
+			if (await CheckManageRoleAsync() is string denied)
+			{
+				return PayrollResult.Fail(denied);
+			}
+
 			period = PayPeriod.MonthStart(period);
 
 			await using var db = await dbFactory.CreateDbContextAsync();
@@ -540,6 +772,14 @@ namespace AcademyAgain.Services
 			if (payPeriod is null || payPeriod.status != PayPeriod.StatusApproved)
 			{
 				return PayrollResult.Fail("Период не утверждён, переоткрывать нечего.");
+			}
+
+			var alreadyPaid = await db.BankPayments.AnyAsync(b => b.period == period);
+			if (alreadyPaid)
+			{
+				return PayrollResult.Fail(
+					"По периоду уже была выплата: деньги ушли, пересчёт их не отменит. "
+					+ "Поправь сумму вручную во вкладке «Сверка» банка.");
 			}
 
 			payPeriod.status = PayPeriod.StatusDraft;
@@ -556,11 +796,657 @@ namespace AcademyAgain.Services
 		}
 
 		/// <summary>
-		/// Отмечает выплату: по одному плательщику либо по всему месяцу.
-		/// Только для утверждённого периода.
+		/// Банк: сверка расчёта с фактическими выплатами за месяц.
+		/// Читает три источника: начисления (Salary), выплаты (BankPayment) и
+		/// долги (PayrollDebt). Показывает всё, включая полностью выплаченных:
+		/// именно они нужны, чтобы увидеть переплату и не выплатить второй раз.
+		/// </summary>
+		public async Task<IReadOnlyList<PayrollBankRow>> GetBankRowsAsync(DateTime period)
+		{
+			period = PayPeriod.MonthStart(period);
+
+			await using var db = await dbFactory.CreateDbContextAsync();
+
+			var parties = await db.PayrollParties
+				.AsNoTracking()
+				.Select(p => new { p.party_id, p.role_id })
+				.ToListAsync();
+
+			var names = await PayrollLookup.NamesAsync(db, parties.Select(p => p.party_id));
+			var roleNames = await db.Roles.AsNoTracking()
+				.ToDictionaryAsync(r => r.role_id, r => r.role_name);
+
+			var accruals = await db.Salary
+				.AsNoTracking()
+				.Where(s => s.period == period)
+				.GroupBy(s => s.party_id)
+				.Select(g => new { PartyId = g.Key, Total = g.Sum(x => x.accrued) })
+				.ToListAsync();
+
+			var payments = await db.BankPayments
+				.AsNoTracking()
+				.Where(b => b.period == period)
+				.ToListAsync();
+
+			// Долг берём по всем периодам, а не по текущему: он возник в тот
+			// месяц, когда сумму уменьшили, а удерживается из будущих выплат.
+			var debts = await db.PayrollDebts
+				.AsNoTracking()
+				.GroupBy(d => d.party_id)
+				.Select(g => new
+				{
+					PartyId = g.Key,
+					Remaining = g.Sum(x => x.amount - x.settled_amount)
+				})
+				.ToListAsync();
+
+			var accrualByParty = accruals.ToDictionary(a => a.PartyId, a => a.Total);
+			var debtByParty = debts.ToDictionary(d => d.PartyId, d => d.Remaining);
+			var paymentByParty = payments.ToDictionary(p => p.party_id);
+
+			var partyIds = parties.Select(p => p.party_id)
+				.Concat(accrualByParty.Keys)
+				.Concat(paymentByParty.Keys)
+				.Distinct()
+				.OrderBy(id => id);
+
+			var rows = new List<PayrollBankRow>();
+			foreach (var partyId in partyIds)
+			{
+				var accrued = accrualByParty.GetValueOrDefault(partyId);
+				var payment = paymentByParty.GetValueOrDefault(partyId);
+				var paid = payment?.amount ?? 0m;
+
+				// Удержание засчитывается как закрытие части остатка: эти деньги
+				// не ушли в банк этого месяца, но ушли в счёт прошлого долга.
+				// Без этого остаток после погашения долга выглядел бы недоплатой.
+				var withheld = payment?.withheld ?? 0m;
+				var debt = debtByParty.GetValueOrDefault(partyId);
+
+				if (accrued == 0m && paid == 0m && debt == 0m && withheld == 0m)
+				{
+					continue;
+				}
+
+				// Долг уменьшает то, что реально уходит в банк, но не делает
+				// строку «невыплаченной»: к выплате остаётся весь остаток, из
+				// которого часть уйдёт в счёт долга.
+				var outstanding = accrued - paid - withheld;
+				var dueNow = Math.Max(0m, outstanding - debt);
+				var role = parties.FirstOrDefault(p => p.party_id == partyId);
+
+				rows.Add(new PayrollBankRow(
+					partyId,
+					names.TryGetValue(partyId, out var n) ? n : $"№{partyId}",
+					role is not null && roleNames.TryGetValue(role.role_id, out var rn) ? rn : string.Empty,
+					accrued,
+					paid,
+					withheld,
+					outstanding,
+					debt,
+					dueNow,
+					// Выплачен — это ровно «начислено равно выплачено».
+					// Отрицательный остаток означает переплату, и называть её
+					// выплатой нельзя: банк отдал больше, чем должен был, и
+					// бухгалтеру это надо увидеть как расхождение.
+(paid > 0m || withheld > 0m) && outstanding == 0m,
+				payment?.paid_at,
+					payment?.paid_by));
+			}
+
+			return rows;
+		}
+
+		/// <summary>
+		/// Выплата одному плательщику: одна кнопка «Оплатить» на сотрудника.
+		///
+		/// Кнопка недоступна дважды подряд по одной причине: уникальный индекс
+		/// (period, party_id) и проверка остатка. Второй раз платить нечего —
+		/// остаток нулевой, и сумма уходит в банк один раз.
+		///
+		/// Долг удерживается из выплаты, а не из чужой зарплаты: если
+		/// накопленный долг больше остатка, в банк уходит ноль, а долг гасится
+		/// целиком. Иначе плательщику выплатили бы меньше, чем начислено, и
+		/// расчёт перестал бы сходиться.
+		/// </summary>
+		public async Task<PayrollResult> PayToPartyAsync(DateTime period, int partyId)
+		{
+			period = PayPeriod.MonthStart(period);
+
+			var denied = await CheckMoneyRoleAsync();
+			if (denied is not null)
+			{
+				return PayrollResult.Fail(denied);
+			}
+
+			await using var db = await dbFactory.CreateDbContextAsync();
+			await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+
+			var payPeriod = await db.PayPeriods.FirstOrDefaultAsync(p => p.period == period);
+			if (payPeriod is null || payPeriod.status != PayPeriod.StatusApproved)
+			{
+				return PayrollResult.Fail("Выплата возможна только в утверждённом периоде.");
+			}
+
+			var accrued = await db.Salary
+				.Where(s => s.period == period && s.party_id == partyId)
+				.SumAsync(s => s.accrued);
+			if (accrued == 0m)
+			{
+				return PayrollResult.Fail("У плательщика нет начислений за этот месяц.");
+			}
+
+			var existing = await db.BankPayments
+				.FirstOrDefaultAsync(b => b.period == period && b.party_id == partyId);
+			var alreadyPaid = existing is null
+				? 0m
+				: existing.amount + existing.withheld;
+			var outstanding = accrued - alreadyPaid;
+			if (outstanding <= 0m)
+			{
+				return PayrollResult.Fail(
+					alreadyPaid >= accrued
+						? "Платёж уже сделан: по расчёту выплачено всё."
+						: "Переплата: платить нечего.");
+			}
+
+			var debts = await db.PayrollDebts
+				.Where(d => d.party_id == partyId)
+				.OrderBy(d => d.created_at)
+				.ToListAsync();
+			var debtRemaining = debts.Sum(d => d.amount - d.settled_amount);
+			var withheld = Math.Min(debtRemaining, outstanding);
+			var toBank = outstanding - withheld;
+
+			// Долг больше остатка: в банк не уходит ничего, но засчитываем
+			// долг целиком — иначе он висел бы вечно.
+			if (toBank <= 0m)
+			{
+				var covered = await SettleDebtAsync(db, debts, outstanding);
+
+				// Долга хватило на весь остаток: в банк не уходит ничего, но
+				// период всё равно закрыт выплатой — иначе сверка показывала бы
+				// недоплату при нулевом переводе. Заводим платёж с нулевой
+				// суммой и полным удержанием.
+				db.BankPayments.Add(new BankPayment
+				{
+					period = period,
+					party_id = partyId,
+					amount = 0m,
+					withheld = covered,
+					paid_at = DateTime.Now,
+					paid_by = await currentUser.GetIdAsync(),
+					note = $"выплата закрыта удержанием в счёт долга {covered:N2}",
+					is_deleted = false
+				});
+
+				await db.Salary
+					.Where(s => s.period == period && s.party_id == partyId)
+					.ExecuteUpdateAsync(s => s
+						.SetProperty(x => x.received, true)
+						.SetProperty(x => x.paid_at, DateTime.Now));
+
+				await db.SaveChangesAsync();
+				await audit.LogAsync(db, await currentUser.GetIdAsync(), "payroll.bank.settle",
+					"PayrollDebt", partyId.ToString(), period.ToString("yyyy-MM"),
+					newValue: $"погашено долга {covered:N2} из остатка {outstanding:N2}, в банк не переведено");
+				await db.SaveChangesAsync();
+				await tx.CommitAsync();
+
+				return PayrollResult.Success(
+					$"Выплата закрыта удержанием из долга: {covered:N2}. В банк не переведено.");
+			}
+
+			if (withheld > 0m)
+			{
+				await SettleDebtAsync(db, debts, withheld);
+			}
+
+			var now = DateTime.Now;
+			if (existing is null)
+			{
+				existing = new BankPayment
+				{
+					period = period,
+					party_id = partyId,
+					is_deleted = false
+				};
+				db.BankPayments.Add(existing);
+			}
+
+			existing.amount += toBank;
+			existing.withheld += withheld;
+			existing.paid_at = now;
+			existing.paid_by = await currentUser.GetIdAsync();
+			existing.note = withheld > 0m
+				? $"удержано в счёт долга {withheld:N2}"
+				: null;
+
+			// Отметки в Salary остаются для ведомости и обратной совместимости
+			// со старыми экранами, но источником истины они больше не являются.
+			var now1 = DateTime.Now;
+			await db.Salary
+				.Where(s => s.period == period && s.party_id == partyId)
+				.ExecuteUpdateAsync(s => s
+					.SetProperty(x => x.received, true)
+					.SetProperty(x => x.paid_at, now1));
+
+			await db.SaveChangesAsync();
+			var withheldText = withheld > 0m ? $", удержано в счёт долга {withheld:N2}" : string.Empty;
+			await audit.LogAsync(db, await currentUser.GetIdAsync(), "payroll.bank.pay", "BankPayment",
+				$"{period:yyyy-MM}/{partyId}", newValue: $"переведено {toBank:N2}{withheldText}");
+			await db.SaveChangesAsync();
+			await tx.CommitAsync();
+
+			return PayrollResult.Success($"Переведено {toBank:N2}{withheldText}.");
+		}
+
+		/// <summary>
+		/// Гасит долги по порядку создания на указанную сумму. Возвращает,
+		/// сколько фактически погашено: сумма может оказаться меньше запрошенной,
+		/// если долг уже был погашен параллельным вызовом.
+		/// </summary>
+		private static async Task<decimal> SettleDebtAsync(
+			AcademyAgainContext db, IReadOnlyList<PayrollDebt> debts, decimal amount)
+		{
+			var left = amount;
+			var covered = 0m;
+
+			foreach (var debt in debts)
+			{
+				if (left <= 0m)
+				{
+					break;
+				}
+
+				var remaining = debt.amount - debt.settled_amount;
+				if (remaining <= 0m)
+				{
+					continue;
+				}
+
+				var take = Math.Min(remaining, left);
+				debt.settled_amount += take;
+				left -= take;
+				covered += take;
+			}
+
+			await db.SaveChangesAsync();
+			return covered;
+		}
+
+		/// <summary>
+		/// Ручная правка суммы плательщика. Это единственный способ изменить
+		/// итог после выплаты: «Начислить» перезаписывает только автоматические
+		/// строки, поэтому факт выплаты он не отменяет, а цифру в ведомости
+		/// без ручной правки не изменить.
+		///
+		/// Разница всегда попадает в PayrollCorrection с автором и причиной.
+		/// Если после выплаты сумма уменьшилась, лишнее становится долгом и
+		/// удерживается из следующих выплат — уменьшать уже отправленные деньги
+		/// нельзя. Если увеличилась — остаётся недоплата, которую можно довыплатить
+		/// той же кнопкой «Оплатить».
+		/// </summary>
+		public async Task<PayrollResult> ApplyManualEditAsync(
+			DateTime period, int partyId, decimal newTotal, string? reason)
+		{
+			var denied = await CheckMoneyRoleAsync();
+			if (denied is not null)
+			{
+				return PayrollResult.Fail(denied);
+			}
+
+			return await ApplyPartyTotalAsync(period, partyId, newTotal, reason, approvedOnly: true);
+		}
+
+		/// <summary>
+		/// Задаёт итог по плательщику в неутверждённом месяце, до выплаты.
+		///
+		/// Это тот же механизм, что и ApplyManualEditAsync, но в другом
+		/// состоянии периода: деньги ещё не уходили, поэтому уменьшение суммы
+		/// не превращается в долг, а отказ «править только утверждённое» не
+		/// мешает бухгалтеру вписать зарплату до выплаты. После утверждения
+		/// путь остаётся прежним — во вкладке «Сверка» банка.
+		/// </summary>
+		public async Task<PayrollResult> SetPartyTotalAsync(
+			DateTime period, int partyId, decimal newTotal, string? reason)
+		{
+			var denied = await CheckManageRoleAsync();
+			if (denied is not null)
+			{
+				return PayrollResult.Fail(denied);
+			}
+
+			return await ApplyPartyTotalAsync(period, partyId, newTotal, reason, approvedOnly: false);
+		}
+
+		/// <summary>
+		/// Убирает вписанный итог: плательщик возвращается к сумме, которую
+		/// посчитал сервис. Сама правка остаётся в истории — убирается только
+		/// её действие, иначе в расчёте не осталось бы следов, что сумму
+		/// меняли вручную.
+		/// </summary>
+		public async Task<PayrollResult> ClearPartyTotalAsync(DateTime period, int partyId)
+		{
+			var denied = await CheckManageRoleAsync();
+			if (denied is not null)
+			{
+				return PayrollResult.Fail(denied);
+			}
+
+			period = PayPeriod.MonthStart(period);
+
+			await using var db = await dbFactory.CreateDbContextAsync();
+			await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+
+			var payPeriod = await db.PayPeriods.FirstOrDefaultAsync(p => p.period == period);
+			if (payPeriod?.status == PayPeriod.StatusApproved)
+			{
+				return PayrollResult.Fail(
+					"Период утверждён: итог меняется после выплаты, во вкладке «Сверка» на странице банка.");
+			}
+			if (payPeriod is null)
+			{
+				return PayrollResult.Fail("За этот месяц ещё ничего не начислено.");
+			}
+
+			var correctionRow = await db.Salary
+				.FirstOrDefaultAsync(s => s.period == period && s.party_id == partyId
+					&& s.kind == PayrollKinds.Correction);
+			if (correctionRow is null)
+			{
+				return PayrollResult.Fail("У плательщика нет вписанного итога: убирать нечего.");
+			}
+			if (await db.BankPayments.AnyAsync(b => b.period == period && b.party_id == partyId))
+			{
+				return PayrollResult.Fail("По плательщику уже была выплата: убрать итог мимо банка нельзя.");
+			}
+
+			var automatic = await db.Salary
+				.Where(s => s.period == period && s.party_id == partyId
+					&& s.kind != PayrollKinds.Correction)
+				.SumAsync(s => s.accrued);
+			var oldTotal = automatic + correctionRow.accrued;
+			var userId = await currentUser.GetIdAsync();
+
+			correctionRow.is_deleted = true;
+
+			db.PayrollCorrections.Add(new PayrollCorrection
+			{
+				period = period,
+				party_id = partyId,
+				kind = PayrollKinds.Correction,
+				payment_id = correctionRow.payment_id,
+				old_accrued = oldTotal,
+				new_accrued = automatic,
+				delta = Math.Round(automatic - oldTotal, 2, MidpointRounding.AwayFromZero),
+				reason = "вписанный итог убран",
+				created_at = DateTime.Now,
+				created_by = userId,
+				is_deleted = false
+			});
+
+			await db.SaveChangesAsync();
+			await audit.LogAsync(db, userId, "payroll.correction.clear", "Salary",
+				$"{period:yyyy-MM}/{partyId}",
+				oldValue: oldTotal.ToString("N2"),
+				newValue: $"{automatic:N2}, итог возвращён к расчётному");
+			await db.SaveChangesAsync();
+			await tx.CommitAsync();
+
+			return PayrollResult.Success(
+				$"Вписанный итог убран: {oldTotal:N2} → {automatic:N2}.");
+		}
+
+		/// <summary>
+		/// Общая часть правки итога для обоих состояний периода. Разница
+		/// между ними — только в требовании утверждения: долг появляется сам,
+		/// потому что переплата считается от фактически выданного, а в черновике
+		/// выдачи не было и targetDebt равен нулю.
+		/// </summary>
+		private async Task<PayrollResult> ApplyPartyTotalAsync(
+			DateTime period, int partyId, decimal newTotal, string? reason, bool approvedOnly)
+		{
+			period = PayPeriod.MonthStart(period);
+
+			await using var db = await dbFactory.CreateDbContextAsync();
+			await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+
+			var payPeriod = await db.PayPeriods.FirstOrDefaultAsync(p => p.period == period);
+			var isApproved = payPeriod?.status == PayPeriod.StatusApproved;
+			if (approvedOnly && !isApproved)
+			{
+				return PayrollResult.Fail("Править суммы можно только в утверждённом периоде.");
+			}
+			if (!approvedOnly && isApproved)
+			{
+				return PayrollResult.Fail(
+					"Период утверждён: итог меняется после выплаты, во вкладке «Сверка» на странице банка.");
+			}
+			if (!approvedOnly
+				&& await db.BankPayments.AnyAsync(b => b.period == period && b.party_id == partyId))
+			{
+				return PayrollResult.Fail(
+					"По плательщику уже была выплата: пересчёт не отменит перевод, итог правь вручную.");
+			}
+
+			if (!await db.PayrollParties.AnyAsync(p => p.party_id == partyId))
+			{
+				return PayrollResult.Fail("Плательщик не найден.");
+			}
+
+			if (!approvedOnly && payPeriod is null)
+			{
+				payPeriod = new PayPeriod
+				{
+					period = period,
+					status = PayPeriod.StatusDraft,
+					is_deleted = false
+				};
+				db.PayPeriods.Add(payPeriod);
+			}
+
+			var userId = await currentUser.GetIdAsync();
+
+			// Итог без строки правки: именно к ней применяется разница.
+			var automatic = await db.Salary
+				.Where(s => s.period == period && s.party_id == partyId
+					&& s.kind != PayrollKinds.Correction)
+				.SumAsync(s => s.accrued);
+			var current = await db.Salary
+				.Where(s => s.period == period && s.party_id == partyId)
+				.SumAsync(s => s.accrued);
+
+			if (newTotal == current)
+			{
+				return PayrollResult.Fail("Сумма не изменилась: правка не нужна.");
+			}
+
+			var correctionRow = await db.Salary
+				.FirstOrDefaultAsync(s => s.period == period && s.party_id == partyId
+					&& s.kind == PayrollKinds.Correction);
+
+			var oldTotal = current;
+			var difference = Math.Round(newTotal - automatic, 2, MidpointRounding.AwayFromZero);
+
+			if (correctionRow is null)
+			{
+				correctionRow = new Salary
+				{
+					period = period,
+					party_id = partyId,
+					kind = PayrollKinds.Correction,
+					accrued = difference,
+					note = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(),
+					received = false,
+					is_deleted = false
+				};
+				db.Salary.Add(correctionRow);
+			}
+			else
+			{
+				correctionRow.accrued = difference;
+				correctionRow.note = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+				correctionRow.is_deleted = false;
+			}
+
+			// Строку правки сохраняем до записи в историю: ссылка на неё нужна
+			// настоящая, а у только что добавленной строки идентификатора ещё нет.
+			await db.SaveChangesAsync();
+
+			db.PayrollCorrections.Add(new PayrollCorrection
+			{
+				period = period,
+				party_id = partyId,
+				kind = PayrollKinds.Correction,
+				payment_id = correctionRow.payment_id,
+				old_accrued = oldTotal,
+				new_accrued = newTotal,
+				delta = Math.Round(newTotal - oldTotal, 2, MidpointRounding.AwayFromZero),
+				reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(),
+				created_at = DateTime.Now,
+				created_by = userId,
+				is_deleted = false
+			});
+
+			// Выплата состоялась раньше правки: уменьшение не отменяет факт
+			// перевода денег, лишнее становится долгом. Обратная правка — рост
+			// суммы — долг, наоборот, погашает, иначе он висел бы вопреки
+			// реальному расчёту.
+			var paid = await db.BankPayments
+				.Where(b => b.period == period && b.party_id == partyId)
+				.SumAsync(b => b.amount);
+			var targetDebt = Math.Max(0m, paid - newTotal);
+
+			var openDebt = await db.PayrollDebts
+				.Where(d => d.party_id == partyId && d.period == period)
+				.FirstOrDefaultAsync();
+			var currentDebt = openDebt is null ? 0m : openDebt.amount - openDebt.settled_amount;
+			var debtNote = "уменьшение суммы после выплаты";
+
+			if (currentDebt != targetDebt)
+			{
+				if (openDebt is null)
+				{
+					db.PayrollDebts.Add(new PayrollDebt
+					{
+						party_id = partyId,
+						period = period,
+						amount = targetDebt,
+						settled_amount = 0m,
+						created_at = DateTime.Now,
+						created_by = userId,
+						note = debtNote,
+						is_deleted = false
+					});
+				}
+				else if (targetDebt <= 0m)
+				{
+					// Долг закрыт правкой целиком: помечаем удалённым, а не
+					// обнуляем, чтобы в истории осталась сама переплата.
+					openDebt.is_deleted = true;
+				}
+				else
+				{
+					openDebt.amount = openDebt.settled_amount + targetDebt;
+					openDebt.note = debtNote;
+				}
+			}
+
+			await db.SaveChangesAsync();
+			await audit.LogAsync(db, userId, "payroll.correction", "Salary",
+				$"{period:yyyy-MM}/{partyId}",
+				oldValue: oldTotal.ToString("N2"),
+				newValue: $"{newTotal:N2}{(targetDebt > 0m ? $", переплата {targetDebt:N2} в долг" : string.Empty)}");
+			await db.SaveChangesAsync();
+			await tx.CommitAsync();
+
+			var message = $"Сумма исправлена: {oldTotal:N2} → {newTotal:N2}.";
+			if (targetDebt > 0m)
+			{
+				message += $" Переплата {targetDebt:N2} уйдёт в удержание из следующих выплат.";
+			}
+			else if (currentDebt > 0m)
+			{
+				message += $" Прежний долг {currentDebt:N2} снят: сумма снова не меньше выплаты.";
+			}
+			else if (newTotal > paid && paid > 0m)
+			{
+				message += $" Недоплата {newTotal - paid:N2}, довыплативается кнопкой «Оплатить».";
+			}
+
+			return PayrollResult.Success(message);
+		}
+
+		/// <summary>Должники: у кого начислено больше, чем выплачено, с учётом долга.</summary>
+		public async Task<IReadOnlyList<PayrollDebtRow>> GetDebtsAsync()
+		{
+			await using var db = await dbFactory.CreateDbContextAsync();
+
+			var debts = await db.PayrollDebts
+				.AsNoTracking()
+				.OrderByDescending(d => d.created_at)
+				.ToListAsync();
+
+			var names = await PayrollLookup.NamesAsync(db, debts.Select(d => d.party_id));
+			return debts
+				.Where(d => d.amount - d.settled_amount > 0m)
+				.Select(d => new PayrollDebtRow(
+					d.debt_id,
+					d.party_id,
+					names.TryGetValue(d.party_id, out var n) ? n : $"№{d.party_id}",
+					d.period,
+					d.amount,
+					d.settled_amount,
+					d.amount - d.settled_amount,
+					d.note,
+					d.created_at))
+				.ToList();
+		}
+
+		/// <summary>История ручных правок за месяц.</summary>
+		public async Task<IReadOnlyList<PayrollCorrectionRow>> GetCorrectionsAsync(DateTime period)
+		{
+			period = PayPeriod.MonthStart(period);
+
+			await using var db = await dbFactory.CreateDbContextAsync();
+
+			var corrections = await db.PayrollCorrections
+				.AsNoTracking()
+				.Where(c => c.period == period)
+				.OrderByDescending(c => c.created_at)
+				.ToListAsync();
+
+			var names = await PayrollLookup.NamesAsync(db, corrections.Select(c => c.party_id));
+			return corrections
+				.Select(c => new PayrollCorrectionRow(
+					c.correction_id,
+					c.party_id,
+					names.TryGetValue(c.party_id, out var n) ? n : $"№{c.party_id}",
+					c.period,
+					c.old_accrued,
+					c.new_accrued,
+					c.delta,
+					c.reason,
+					c.created_at,
+					c.created_by))
+				.ToList();
+		}
+
+		/// <summary>
+		/// Прежняя отметка о выплате, оставленная для экранов расчёта. Факт
+		/// выплаты теперь живёт в BankPayment, поэтому эта операция только
+		/// проставляет флаги в ведомости и не является источником истины.
+		/// Вызывающих нет, но право проверяется всё равно: иначе через
+		/// оставшийся метод можно было бы отметить выплату мимо банка.
 		/// </summary>
 		public async Task<PayrollResult> MarkPaidAsync(DateTime period, int? partyId)
 		{
+			if (await CheckMoneyRoleAsync() is string denied)
+			{
+				return PayrollResult.Fail(denied);
+			}
+
 			period = PayPeriod.MonthStart(period);
 
 			await using var db = await dbFactory.CreateDbContextAsync();
@@ -590,7 +1476,7 @@ namespace AcademyAgain.Services
 
 			await db.SaveChangesAsync();
 			var scope = partyId is int pid ? $"плательщик {pid}" : "весь месяц";
-			await audit.LogAsync(db, await audit.ResolveUserIdAsync(), "payroll.paid", "Salary", period.ToString("yyyy-MM"),
+			await audit.LogAsync(db, await currentUser.GetIdAsync(), "payroll.paid", "Salary", period.ToString("yyyy-MM"),
 				newValue: $"{scope}, начислений {unpaid.Count}");
 			await db.SaveChangesAsync();
 			await tx.CommitAsync();
@@ -607,6 +1493,11 @@ namespace AcademyAgain.Services
 		public async Task<PayrollResult> UpdatePartyAsync(
 			int partyId, int payModel, decimal? rate, decimal? hourlyRate, DateTime? hireDate)
 		{
+			if (await CheckManageRoleAsync() is string denied)
+			{
+				return PayrollResult.Fail(denied);
+			}
+
 			if (!PayrollPayModels.IsValid(payModel))
 			{
 				return PayrollResult.Fail("Модель оплаты не распознана. Допустимо: 1 оклад, 2 почасовая, 3 оклад и часы.");
@@ -652,6 +1543,11 @@ namespace AcademyAgain.Services
 		/// </summary>
 		public async Task<PayrollResult> UpdateAllPartiesAsync(IReadOnlyList<PartyRateDraft> drafts)
 		{
+			if (await CheckManageRoleAsync() is string denied)
+			{
+				return PayrollResult.Fail(denied);
+			}
+
 			if (drafts.Count == 0)
 			{
 				return PayrollResult.Fail("Нет изменений для сохранения.");
@@ -731,8 +1627,117 @@ namespace AcademyAgain.Services
 			DateTime? HireDate);
 
 		/// <summary>
+		/// Запись суммы в поле ввода: «70 000,00».
+		///
+		/// Обратная сторона ParseAmount, и живёт рядом с ним не по порядку
+		/// объявления, а по смыслу: пишущий и читающий должны быть одним
+		/// целым. Если разнести их по страницам, однажды формат разъедется
+		/// с разбором, и это будет выглядеть как «бухгалтер ввёл не то».
+		///
+		/// Локаль ru-RU задана явно, а не через CurrentCulture: от локали
+		/// сервера не должен зависеть вид поля. На другой машине инвариантная
+		/// культура напечатала бы «70000.00», и ParseAmount её прочитал бы
+		/// как семьдесят, потому что три цифры после точки он считает
+		/// разделителем тысяч.
+		/// </summary>
+		public static string FormatAmount(decimal? value)
+			=> value?.ToString("N2", CultureInfo.GetCultureInfo("ru-RU")) ?? string.Empty;
+
+		/// <summary>
+		/// Разбор суммы, введённой бухгалтером.
+		///
+		/// Раньше в форме стоял Replace(',', '.') вместе с NumberStyles.Any, и
+		/// «30,000» превращалось в 30: NumberStyles.Any разрешает разделители
+		/// тысяч, поэтому точка читалась как разделитель групп, а не как
+		/// десятичная. Бухгалтер вводил 30 000, получал 30, и ведомость
+		/// расходилась с платёжкой на порядок.
+		///
+		/// Правила, чтобы не угадывать:
+		/// - пустая строка — «не задано» (null), а не ноль;
+		/// - пробелы, неразрывные пробелы и подчёркивания убираются: это
+		///   разделители тысяч, их можно писать как угодно;
+		/// - запятая и точка — десятичный разделитель, вводят оба варианта;
+		/// - ровно три цифры после разделителя считаются тысячами, а не
+		///   копейками: в системе нет сумм с точностью до тысячной, поэтому
+		///   «30,000» — это 30 000, а «30,5» — это 30,5;
+		/// - второй разделитель — отказ с объяснением, а не молчаливое
+		///   отбрасывание знаков: «1.234,56» здесь не разобрать намеренно,
+		///   потому что неясно, где чья запятая.
+		/// </summary>
+		public static AmountParseResult ParseAmount(string? raw)
+		{
+			if (string.IsNullOrWhiteSpace(raw))
+			{
+				return AmountParseResult.Empty;
+			}
+
+			var text = raw.Trim()
+				.Replace("\u00A0", string.Empty)
+				.Replace("\u2009", string.Empty)
+				.Replace("\u202F", string.Empty)
+				.Replace(" ", string.Empty)
+				.Replace("_", string.Empty);
+
+			var negative = false;
+			if (text.StartsWith('-'))
+			{
+				negative = true;
+				text = text[1..];
+			}
+			else if (text.StartsWith('+'))
+			{
+				text = text[1..];
+			}
+
+			text = text.Replace(',', '.');
+
+			// Дробная часть из ровно трёх цифр — это разделитель тысяч, а не
+			// копейки: в системе нет сумм с точностью до тысячной.
+			var dot = text.IndexOf('.');
+			if (dot >= 0)
+			{
+				var tail = text[(dot + 1)..];
+				if (tail.Contains('.'))
+				{
+					return AmountParseResult.Invalid(
+						"В сумме больше одного десятичного разделителя: проверьте ввод.");
+				}
+				if (tail.Length == 3)
+				{
+					text = text.Remove(dot, 1);
+				}
+				else if (tail.Length is 0 or > 2)
+				{
+					return AmountParseResult.Invalid(
+						"После десятичного разделителя ожидается одна или две цифры (копейки).");
+				}
+			}
+
+			// NumberStyles.AllowDecimalPoint, а не NumberStyles.None: точка уже
+			// разобрана выше и осталась десятичной. AllowThousands здесь был бы
+			// именно той ошибкой, ради устранения которой метод и написан.
+			if (text.Length == 0 || !decimal.TryParse(
+				text,
+				NumberStyles.AllowDecimalPoint,
+				CultureInfo.InvariantCulture,
+				out var value))
+			{
+				return AmountParseResult.Invalid($"Не удалось разобрать сумму: «{raw.Trim()}».");
+			}
+
+			return AmountParseResult.Parsed(negative ? -value : value);
+		}
+
+		/// <summary>
 		/// Оклад за месяц пропорционально отработанному времени.
-		/// Нет даты приёма — полный оклад. Принят после конца месяца — ноль.
+		/// Нет даты приёма — ноль. Принят после конца месяца — ноль.
+		///
+		/// Раньше отсутствие даты приёма давало полный оклад: WorkedDays
+		/// возвращала весь месяц, и плательщик с незаполненной датой получал
+		/// полную ставку. Это выглядит как «неважно», а на деле переводит
+		/// деньги человеку, которого в этой организации ещё нет. Ноль честнее:
+		/// в ведомости строка остаётся видимой, и бухгалтер видит замечание
+		/// «не указана дата приёма» и может её заполнить.
 		/// </summary>
 		public static decimal Prorate(decimal rate, DateTime? hireDate, DateTime period)
 		{
@@ -749,7 +1754,10 @@ namespace AcademyAgain.Services
 
 			if (hireDate is not DateTime hire)
 			{
-				return (daysInMonth, daysInMonth);
+				// Даты нет — отработанного времени тоже нет. Полный оклад при
+				// пустой дате приёма был источником выплат людям, которые ещё
+				// не работают в организации.
+				return (0, daysInMonth);
 			}
 			if (hire > monthEnd)
 			{
@@ -826,9 +1834,20 @@ namespace AcademyAgain.Services
 		}
 
 		/// <summary>
-		/// Создаёт автоматическое начисление или перезаписывает существующее.
-		/// Перезапись сбрасывает отметку о выплате: сумма изменилась, значит
-		/// прежняя выплата больше не подтверждает новую.
+		/// Создаёт автоматическое начисление или обновляет существующее.
+		///
+		/// Отметку о выплате пересчёт НЕ трогает — ни received, ни paid_at.
+		/// Раньше здесь стояло entity.received = false; entity.paid_at = null,
+		/// и это было прямой дорогой к двойной выплате: бухгалтер утверждал
+		/// месяц, отмечал выплату, переоткрывал период (а он становился
+		/// черновиком, то есть проходил проверку выше), нажимал «Начислить» —
+		/// и все отметки о выплате исчезали. В ведомости снова появлялась
+		/// сумма к выплате, бухгалтер платил второй раз.
+		///
+		/// Теперь факт выплаты живёт в BankPayments и не зависит от расчёта.
+		/// Изменение суммы после выплаты — не ошибка расчёта, а корректировка:
+		/// её фиксирует ApplyManualEditAsync с автором и причиной, а разница
+		/// либо доплачивается остатком, либо попадает в список должников.
 		/// </summary>
 		private static void Upsert(
 			AcademyAgainContext db,
@@ -845,8 +1864,6 @@ namespace AcademyAgain.Services
 			{
 				entity.accrued = accrued;
 				entity.hours = hours;
-				entity.received = false;
-				entity.paid_at = null;
 				// Строка могла быть снята Retire в этом же проходе или в
 				// прошлом месяце, если модель тогда переключали туда-сюда.
 				// Без этого оживления она осталась бы скрытой от выплаты,
@@ -878,5 +1895,7 @@ namespace AcademyAgain.Services
 		decimal? Rate,
 		decimal? HourlyRate,
 		int PayModel);
+
+	private sealed record PaidTotal(int PartyId, decimal Amount, decimal Withheld);
 	}
 }

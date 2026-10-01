@@ -12,7 +12,16 @@ namespace AcademyAgain.Helpers
 		public const int VacationPay = 6;
 		public const int SickPay = 7;
 
-		public static readonly int[] All = { Legacy, Base, Hours, Bonus, Allowance, Penalty, VacationPay, SickPay };
+		/// <summary>
+		/// Правка бухгалтера, задающая итог вручную. Живёт одной строкой на
+		/// плательщика в месяц и хранит разницу между желаемым итогом и тем,
+		/// что посчитали автоматические строки. Поэтому повторная правка
+		/// перезаписывает её, а не копит, и пересчёт оклада поверх неё не
+		/// уничтожает корректировку.
+		/// </summary>
+		public const int Correction = 8;
+
+		public static readonly int[] All = { Legacy, Base, Hours, Bonus, Allowance, Penalty, VacationPay, SickPay, Correction };
 
 		/// <summary>Виды, которые считает сам сервис, а не вводит бухгалтер.</summary>
 		public static readonly int[] Automatic = { Base, Hours };
@@ -27,6 +36,7 @@ namespace AcademyAgain.Helpers
 			Penalty => "Штраф",
 			VacationPay => "Отпускные",
 			SickPay => "Больничный",
+			Correction => "Правка бухгалтера",
 			_ => "Прочее"
 		};
 

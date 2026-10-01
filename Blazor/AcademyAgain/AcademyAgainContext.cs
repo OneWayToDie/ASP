@@ -94,6 +94,12 @@ public class AcademyAgainContext(DbContextOptions<AcademyAgainContext> options) 
     { get; set; } = default!;
     public DbSet<AcademyAgain.Models.StudentPayment> StudentPayments
     { get; set; } = default!;
+    public DbSet<AcademyAgain.Models.BankPayment> BankPayments
+    { get; set; } = default!;
+    public DbSet<AcademyAgain.Models.PayrollCorrection> PayrollCorrections
+    { get; set; } = default!;
+    public DbSet<AcademyAgain.Models.PayrollDebt> PayrollDebts
+    { get; set; } = default!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -230,6 +236,32 @@ public class AcademyAgainContext(DbContextOptions<AcademyAgainContext> options) 
 
         modelBuilder.Entity<AcademyAgain.Models.PayPeriod>()
             .HasQueryFilter(p => !p.is_deleted);
+
+        // Факт выплаты: одна запись на плательщика за месяц. Кнопка «Оплатить»
+        // в банке гаснет после первого нажатия — и БД не даёт создать вторую
+        // запись для того же месяца, даже если обойти интерфейс.
+        modelBuilder.Entity<AcademyAgain.Models.BankPayment>()
+            .HasIndex(b => new { b.period, b.party_id })
+            .IsUnique()
+            .HasFilter("[is_deleted] = 0");
+        modelBuilder.Entity<AcademyAgain.Models.BankPayment>()
+            .HasIndex(b => b.paid_at);
+        modelBuilder.Entity<AcademyAgain.Models.BankPayment>()
+            .HasQueryFilter(b => !b.is_deleted);
+
+        // История ручных правок начисления: кто, что, на сколько и зачем.
+        modelBuilder.Entity<AcademyAgain.Models.PayrollCorrection>()
+            .HasIndex(c => new { c.period, c.party_id });
+        modelBuilder.Entity<AcademyAgain.Models.PayrollCorrection>()
+            .HasIndex(c => c.created_at);
+        modelBuilder.Entity<AcademyAgain.Models.PayrollCorrection>()
+            .HasQueryFilter(c => !c.is_deleted);
+
+        // Долг плательщика: удержание из следующих выплат.
+        modelBuilder.Entity<AcademyAgain.Models.PayrollDebt>()
+            .HasIndex(d => d.party_id);
+        modelBuilder.Entity<AcademyAgain.Models.PayrollDebt>()
+            .HasQueryFilter(d => !d.is_deleted);
 
         // Оплата обучения: курс, годовой счёт, платежи.
         modelBuilder.Entity<AcademyAgain.Models.CourseDiscipline>()

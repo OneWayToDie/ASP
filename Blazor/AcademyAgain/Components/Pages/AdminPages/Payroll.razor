@@ -11,6 +11,8 @@
 
 <PageTitle>Расчёт зарплаты</PageTitle>
 
+<div class="payroll-page">
+
 <div class="list-header">
     <h1>Расчёт зарплаты</h1>
     <div class="list-actions">
@@ -20,12 +22,13 @@
 
         @if (Sheet is { IsApproved: true })
         {
-            <button type="button" class="btn btn-warning" @onclick="ReopenAsync" disabled="@Busy">Переоткрыть</button>
-            <button type="button" class="btn btn-success" @onclick="MarkMonthPaidAsync" disabled="@Busy">
-                Месяц выплачен
-            </button>
+            @if (CanManage)
+            {
+                <a class="btn btn-success" href="@BankLink">Банк: выплатить</a>
+                <button type="button" class="btn btn-warning" @onclick="ReopenAsync" disabled="@Busy">Переоткрыть</button>
+            }
         }
-        else
+        else if (CanManage)
         {
             <button type="button" class="btn btn-primary" @onclick="AccrueAsync" disabled="@Busy">
                 Начислить
@@ -102,15 +105,16 @@ else
                     <th>Оклад</th>
                     <th>Сумма часов</th>
                     <th>Прочее</th>
+                    <th>Правка</th>
                     <th>Итого</th>
                     <th>Выплачено</th>
-                    <th style="width:140px"></th>
+                    <th style="width:560px"></th>
                 </tr>
             </thead>
             <tbody>
-                @foreach (var row in Sheet.Rows.OrderByDescending(r => r.BaseAccrued + r.HoursAccrued + r.ManualAccrued))
+                @foreach (var row in Sheet.Rows.OrderByDescending(r => r.Total))
                 {
-                    var total = row.BaseAccrued + row.HoursAccrued + row.ManualAccrued;
+                    var total = row.Total;
                     <tr>
                         <td>
                             <span class="fw-semibold">@row.Name</span>
@@ -127,6 +131,7 @@ else
                         <td>@row.BaseAccrued.ToString("N2")</td>
                         <td>@row.HoursAccrued.ToString("N2")</td>
                         <td>@row.ManualAccrued.ToString("N2")</td>
+                        <td>@(row.CorrectionAccrued == 0m ? "—" : row.CorrectionAccrued.ToString("N2"))</td>
                         <td class="fw-semibold">@total.ToString("N2")</td>
                         <td>
                             @if (row.IsPaid)
@@ -138,23 +143,52 @@ else
                                 @row.Paid.ToString("N2")
                             }
                         </td>
-                        <td class="text-end text-nowrap">
-                            @if (Sheet.IsApproved)
-                            {
-                                @if (!row.IsPaid && total != 0m)
+                            <td class="text-end">
+                                @if (CanManage)
                                 {
-                                    <button type="button" class="btn btn-sm btn-success"
-                                            @onclick="() => MarkPartyPaidAsync(row.PartyId)" disabled="@Busy">
-                                        Выдано
-                                    </button>
+                                    @if (Sheet.IsApproved)
+                                    {
+                                    @if (!row.IsPaid && total != 0m)
+                                    {
+                                        <a class="btn btn-sm btn-success"
+                                           href="@BankLink">Выдать</a>
+                                    }
                                 }
-                            }
-                            else
-                            {
-                                <button type="button" class="btn btn-sm btn-outline-primary"
-                                        @onclick="() => SelectPartyAsync(row.PartyId)" disabled="@Busy">
-                                    Начислить
-                                </button>
+                                else
+                                {
+                                    @* Текст, а не number: числовое поле не умеет
+                                       показывать разделители тысяч — браузер
+                                       молча отбрасывает пробелы. Вместе с этим
+                                       уходят и стрелки, которые крутили сумму
+                                       на копейку и были бесполезны: сумму
+                                       всё равно пишут целиком. Разбор такой
+                                       строки — PayrollService.ParseAmount. *@
+                                    <div class="d-flex gap-2 row-editor">
+                                        <input type="text" inputmode="decimal" class="form-control form-control-sm"
+                                               placeholder="ЗП за месяц"
+                                               value="@AmountOf(row)"
+                                               @onchange="e => RememberAmount(row.PartyId, e.Value?.ToString())" />
+                                        <select class="form-select form-select-sm row-editor-kind"
+                                                @onchange="e => RememberKind(row.PartyId, e.Value?.ToString())">
+                                            <option value="0" selected="@(KindOf(row.PartyId) == TotalKind)">Итог целиком</option>
+                                            @foreach (var kind in PayrollService.ManualKinds)
+                                            {
+                                                <option value="@kind" selected="@(KindOf(row.PartyId) == kind)">@PayrollKinds.LabelFor(kind)</option>
+                                            }
+                                        </select>
+                                        <button type="button" class="btn btn-primary"
+                                                @onclick="() => AccrueRowAsync(row.PartyId)" disabled="@Busy">
+                                            Начислить
+                                        </button>
+                                        @if (row.CorrectionAccrued != 0m)
+                                        {
+                                            <button type="button" class="btn btn-outline-danger"
+                                                    @onclick="() => ClearTotalAsync(row.PartyId)" disabled="@Busy">
+                                                Убрать
+                                            </button>
+                                        }
+                                    </div>
+                                }
                             }
                         </td>
                     </tr>
@@ -162,7 +196,7 @@ else
             </tbody>
             <tfoot>
                 <tr>
-                    <th colspan="8">Итого</th>
+                    <th colspan="9">Итого</th>
                     <th>@Sheet.TotalAccrued.ToString("N2")</th>
                     <th>@Sheet.TotalPaid.ToString("N2")</th>
                     <th></th>
@@ -171,8 +205,10 @@ else
         </table>
     </div>
 
-    <div class="table-card mb-3">
-        <h2>Ставки плательщиков</h2>
+    @if (CanManage)
+    {
+        <div class="table-card mb-3">
+            <h2>Ставки плательщиков</h2>
         <p class="text-secondary">
             Модель оплаты задаёт, из чего складывается выплата: оклад, часы или оба вида.
             Ставка, которая моделью не применяется, всё равно хранится и в начисление не попадает —
@@ -216,16 +252,20 @@ else
                             </select>
                         </td>
                         <td>
-                            <input type="number" step="0.01" min="0" class="form-control form-control-sm"
-                                   value="@row.Rate?.ToString(CultureInfo.InvariantCulture)"
+                            @* Ставка показывается из черновика, а не из базы:
+                               иначе первая же перерисовка после ввода вернула бы
+                               поле к прежнему значению и правка выглядела бы
+                               как «ничего не вводится». *@
+                            <input type="text" inputmode="decimal" class="form-control form-control-sm"
+                                   value="@RateOf(row)"
                                    placeholder="@(wantsSalary ? "нужен" : "не применяется")"
-                                   @onchange="e => RateDraft[row.PartyId] = ParseAmount(e.Value?.ToString())" />
+                                   @onchange="e => RememberRate(row.PartyId, e.Value?.ToString())" />
                         </td>
                         <td>
-                            <input type="number" step="0.01" min="0" class="form-control form-control-sm"
-                                   value="@row.HourlyRate?.ToString(CultureInfo.InvariantCulture)"
+                            <input type="text" inputmode="decimal" class="form-control form-control-sm"
+                                   value="@HourlyOf(row)"
                                    placeholder="@(wantsHours ? "нужна" : "не применяется")"
-                                   @onchange="e => HourlyDraft[row.PartyId] = ParseAmount(e.Value?.ToString())" />
+                                   @onchange="e => RememberHourly(row.PartyId, e.Value?.ToString())" />
                         </td>
                         <td>
                             <input type="date" class="form-control form-control-sm"
@@ -250,7 +290,8 @@ else
                 Сохранить все ставки
             </button>
         </div>
-    </div>
+        </div>
+    }
 
     <div class="table-card mb-3">
         <h2>Ручные начисления</h2>
@@ -281,11 +322,11 @@ else
                             <td>@(m.Note ?? "—")</td>
                             <td>@(m.Received ? $"да, {m.PaidAt:dd.MM.yyyy}" : "нет")</td>
                             <td class="text-end">
-                                @if (!Sheet.IsApproved)
+                                @if (CanManage && !Sheet.IsApproved)
                                 {
                                     <button type="button" class="btn btn-sm btn-outline-danger"
                                             @onclick="() => RemoveManualAsync(m.PaymentId)" disabled="@Busy">
-                                        Удалить
+                                        Убрать из списка
                                     </button>
                                 }
                             </td>
@@ -295,52 +336,6 @@ else
             </table>
         }
     </div>
-
-    @if (!Sheet.IsApproved)
-    {
-        <div class="table-card mb-3">
-            <h2>Добавить начисление вручную</h2>
-            <div class="row g-2 align-items-end">
-                <div class="col-auto">
-                    <label class="form-label" for="man_party">Плательщик</label>
-                    <select id="man_party" class="form-select" @bind="ManualPartyId">
-                        <option value="0">— выберите —</option>
-                        @foreach (var row in Sheet.Rows)
-                        {
-                            <option value="@row.PartyId">@row.Name</option>
-                        }
-                    </select>
-                </div>
-                <div class="col-auto">
-                    <label class="form-label" for="man_kind">Вид</label>
-                    <select id="man_kind" class="form-select" @bind="ManualKind">
-                        @foreach (var kind in PayrollService.ManualKinds)
-                        {
-                            <option value="@kind">@PayrollKinds.LabelFor(kind)</option>
-                        }
-                    </select>
-                </div>
-                <div class="col-auto">
-                    <label class="form-label" for="man_amount">Сумма</label>
-                    <input id="man_amount" type="number" step="0.01" min="0.01" class="form-control"
-                           style="width:140px" @bind="ManualAmount" />
-                </div>
-                <div class="col">
-                    <label class="form-label" for="man_note">Примечание</label>
-                    <input id="man_note" type="text" maxlength="300" class="form-control" @bind="ManualNote" />
-                </div>
-                <div class="col-auto">
-                    <button type="button" class="btn btn-primary" @onclick="AddManualAsync" disabled="@Busy">
-                        Добавить
-                    </button>
-                </div>
-            </div>
-            <p class="text-secondary small mb-0">
-                Штраф вводится положительным числом, в итог попадёт со знаком минус.
-                Оклад и часы считает сервис, вручную их не добавить.
-            </p>
-        </div>
-    }
 
     <div class="table-card">
         <h2>Архив переноса</h2>
@@ -372,6 +367,8 @@ else
     </div>
 }
 
+</div>
+
 @code {
     private PayrollSheet? Sheet;
     private DateTime Period = PayrollService.DefaultPeriod;
@@ -380,11 +377,18 @@ else
     private string? Error;
     private bool Busy;
 
-    private int ManualPartyId;
-    private int ManualKind = PayrollKinds.Bonus;
-    private decimal ManualAmount;
-    private string? ManualNote;
+    /// <summary>
+    /// Ссылка на банк с уже выбранным месяцем: выплаты делаются там, а не флагом
+    /// в расчётном листе.
+    /// </summary>
+    private string BankLink
+        => $"admin/payroll/bank?period={Period:yyyy-MM}";
 
+    private readonly Dictionary<int, decimal> RowAmount = new();
+    private readonly Dictionary<int, int> RowKind = new();
+    private const int TotalKind = 0;
+
+    private bool CanManage;
     private readonly Dictionary<int, decimal?> RateDraft = new();
     private readonly Dictionary<int, decimal?> HourlyDraft = new();
     private readonly Dictionary<int, DateTime?> HireDraft = new();
@@ -394,26 +398,76 @@ else
     private int ModelOf(PayrollPartyRow row)
         => ModelDraft.TryGetValue(row.PartyId, out var draft) ? draft : row.PayModel;
 
+    /// <summary>
+    /// Сумма в поле строки: пока плательщик не начал её править, показываем
+    /// текущий итог, иначе поле открывалось бы пустым и «Начислить» без
+    /// ввода стёр бы расчёт.
+    ///
+    /// Разделители появляются здесь, а не в RememberAmount, потому что поле
+    /// перерисовывается и после ухода курсора: ввёл «70000», увел курсор —
+    /// увидел «70 000,00». Во время набора строка не трогается, иначе курсор
+    /// уезжал бы в середину числа на каждом символе.
+    /// </summary>
+    private string AmountOf(PayrollPartyRow row)
+        => PayrollService.FormatAmount(RowAmount.TryGetValue(row.PartyId, out var draft) ? draft : row.Total);
+
+    /// <summary>Вид начисления в поле строки: по умолчанию — задать итог целиком.</summary>
+    private int KindOf(int partyId)
+        => RowKind.TryGetValue(partyId, out var draft) ? draft : TotalKind;
+
+    private void RememberAmount(int partyId, string? raw)
+    {
+        var parsed = PayrollService.ParseAmount(raw);
+        if (!parsed.Ok)
+        {
+            Error = parsed.Error;
+            return;
+        }
+
+        Error = null;
+        RowAmount[partyId] = parsed.Value ?? 0m;
+    }
+
+    private void RememberKind(int partyId, string? raw)
+        => RowKind[partyId] = int.TryParse(raw, out var kind) && kind == TotalKind
+            ? TotalKind
+            : PayrollService.ManualKinds.Contains(kind) ? kind : TotalKind;
+
     private static int ParseModel(string? raw)
         => int.TryParse(raw, out var value) && PayrollPayModels.IsValid(value)
             ? value
             : PayrollPayModels.Salary;
 
+    /// <summary>Ставка в поле: черновик, если правили, иначе значение из базы.</summary>
+    private string RateOf(PayrollPartyRow row)
+        => PayrollService.FormatAmount(RateDraft.TryGetValue(row.PartyId, out var draft) ? draft : row.Rate);
+
+    /// <summary>Почасовая ставка в поле, по тем же правилам, что и <see cref="RateOf"/>.</summary>
+    private string HourlyOf(PayrollPartyRow row)
+        => PayrollService.FormatAmount(HourlyDraft.TryGetValue(row.PartyId, out var draft) ? draft : row.HourlyRate);
+
+    private void RememberRate(int partyId, string? raw)
+        => RememberMoney(RateDraft, partyId, raw);
+
+    private void RememberHourly(int partyId, string? raw)
+        => RememberMoney(HourlyDraft, partyId, raw);
+
     /// <summary>
-    /// Пустое поле значит «не задано», поэтому пустая строка и 0 дают разный
-    /// результат: null сохраняется как null и плательщик продолжает показывать
-    /// замечание, а не молча получает нулевую ставку.
+    /// Общий разбор денежного поля. Пустая строка остаётся null, а не нулём:
+    /// «не задана» и «ноль» — разные ставки, и плательщик без ставки должен
+    /// продолжать показывать замечание, а не молча получить нулевую ставку.
     /// </summary>
-    private static decimal? ParseAmount(string? raw)
+    private void RememberMoney(Dictionary<int, decimal?> drafts, int partyId, string? raw)
     {
-        if (string.IsNullOrWhiteSpace(raw))
+        var parsed = PayrollService.ParseAmount(raw);
+        if (!parsed.Ok)
         {
-            return null;
+            Error = parsed.Error;
+            return;
         }
-        return decimal.TryParse(raw.Replace(',', '.'), NumberStyles.Any,
-            CultureInfo.InvariantCulture, out var value)
-            ? value
-            : null;
+
+        Error = null;
+        drafts[partyId] = parsed.Value;
     }
 
     private static DateTime? ParseDate(string? raw)
@@ -436,6 +490,7 @@ else
 
     private async Task LoadAsync()
     {
+        CanManage = await PayrollSvc.CanManageAsync();
         Sheet = await PayrollSvc.GetSheetAsync(Period);
         PeriodInput = Period.ToString("yyyy-MM", CultureInfo.InvariantCulture);
     }
@@ -501,18 +556,49 @@ else
 
     private Task ReopenAsync() => RunAsync(() => PayrollSvc.ReopenAsync(Period));
 
-    private Task MarkPartyPaidAsync(int partyId) => RunAsync(() => PayrollSvc.MarkPaidAsync(Period, partyId));
-
-    private Task MarkMonthPaidAsync() => RunAsync(() => PayrollSvc.MarkPaidAsync(Period, null));
-
     private Task RemoveManualAsync(long paymentId) => RunAsync(() => PayrollSvc.RemoveManualAsync(Period, paymentId));
 
-    private void SelectPartyAsync(int partyId)
+    /// <summary>
+    /// Кнопка «Начислить» в строке. Вид «Итог целиком» задаёт зарплату
+    /// плательщику целиком: сумма становится итогом месяца независимо от
+    /// того, что посчитал сервис, а любой другой вид добавляет отдельную
+    /// строку начисления к расчёту.
+    /// </summary>
+    private Task AccrueRowAsync(int partyId)
     {
-        ManualPartyId = partyId;
-        Message = null;
-        Error = null;
+        var amount = RowAmount.TryGetValue(partyId, out var draft) ? draft : Current(partyId)?.Total ?? 0m;
+        if (amount <= 0m)
+        {
+            Error = "Сумма должна быть больше нуля.";
+            return Task.CompletedTask;
+        }
+
+        var kind = KindOf(partyId);
+        return RunAsync(async () =>
+        {
+            var result = kind == TotalKind
+                ? await PayrollSvc.SetPartyTotalAsync(Period, partyId, amount, null)
+                : await PayrollSvc.AddManualAsync(Period, partyId, kind, amount, null);
+            if (result.Ok)
+            {
+                RowAmount.Remove(partyId);
+                RowKind.Remove(partyId);
+            }
+            return result;
+        });
     }
+
+    /// <summary>«Убрать» в строке: вписанный итог возвращается к расчётному.</summary>
+    private Task ClearTotalAsync(int partyId)
+        => RunAsync(async () =>
+        {
+            var result = await PayrollSvc.ClearPartyTotalAsync(Period, partyId);
+            if (result.Ok)
+            {
+                RowAmount.Remove(partyId);
+            }
+            return result;
+        });
 
     private Task SavePartyAsync(int partyId)
     {
@@ -584,31 +670,6 @@ else
 
     private PayrollPartyRow? Current(int partyId)
         => Sheet?.Rows.FirstOrDefault(r => r.PartyId == partyId);
-
-    private Task AddManualAsync()
-    {
-        if (ManualPartyId == 0)
-        {
-            Error = "Выбери плательщика.";
-            return Task.CompletedTask;
-        }
-
-        var partyId = ManualPartyId;
-        var kind = ManualKind;
-        var amount = ManualAmount;
-        var note = ManualNote;
-
-        return RunAsync(async () =>
-        {
-            var result = await PayrollSvc.AddManualAsync(Period, partyId, kind, amount, note);
-            if (result.Ok)
-            {
-                ManualAmount = 0m;
-                ManualNote = null;
-            }
-            return result;
-        });
-    }
 
     private static string Rate(decimal? value)
         => value is null or 0m ? "—" : value.Value.ToString("N2");
