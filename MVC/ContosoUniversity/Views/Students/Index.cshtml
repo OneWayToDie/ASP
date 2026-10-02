@@ -9,6 +9,15 @@
 <p>
     <a asp-action="Create">Добавить студента</a>
 </p>
+
+<form asp-action="Index" method="get">
+    <div>
+        <label>Поиск по имени: <input type="search" name="SearchString" value="@ViewData["CurrentFilter"]"/></label>
+        <input type="submit" value="Найти" class="btn btn-def"/>
+        <a asp-action="Index" class="btn btn-secondary">Сброс</a>
+    </div>
+</form>
+
 <table class="table">
     <thead>
         <tr>
