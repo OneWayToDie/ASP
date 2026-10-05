@@ -145,7 +145,15 @@ else
             Exam.student = studentId;
             Exam.discipline = disciplineId;
             context.Exams.Add(Exam);
-            await context.SaveChangesAsync();
+            try
+            {
+                await context.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                SaveError = "Не удалось сохранить экзамен. Проверьте корректность данных.";
+                return;
+            }
         }
         else
         {
@@ -164,6 +172,11 @@ else
                 {
                     throw;
                 }
+            }
+            catch (DbUpdateException)
+            {
+                SaveError = "Не удалось сохранить экзамен. Проверьте корректность данных.";
+                return;
             }
         }
 

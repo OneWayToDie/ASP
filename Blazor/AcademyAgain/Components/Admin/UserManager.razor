@@ -469,9 +469,13 @@
     private async Task FireAsync(int id, string username)
     {
         ActionMessage = null;
+        if (!await Js.InvokeAsync<bool>("confirm", $"Подтвердите увольнение сотрудника {username}"))
+        {
+            return;
+        }
         var reason = await Js.InvokeAsync<string?>(
             "prompt",
-            $"Причина увольнения «{username}»?",
+            $"Укажите причину увольнения для {username}",
             string.Empty);
         if (string.IsNullOrWhiteSpace(reason))
         {

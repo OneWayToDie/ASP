@@ -193,6 +193,11 @@ else
                     throw;
                 }
             }
+            catch (DbUpdateException)
+            {
+                SaveError = "Не удалось сохранить оценку. Проверьте корректность данных.";
+                return;
+            }
         }
 
         NavigationManager.NavigateTo("/grades");

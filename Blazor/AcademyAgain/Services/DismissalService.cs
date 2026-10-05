@@ -265,7 +265,7 @@ namespace AcademyAgain.Services
 			// Через сколько-то время он может снова устроиться, в том числе
 			// на ту же вакансию.
 			var approved = await db.VacancyApplications
-				.Where(a => a.candidate_user_id == userId && a.status == 1)
+				.Where(a => a.candidate_user_id == userId && a.status == 1 && !a.is_deleted)
 				.OrderBy(a => a.id)
 				.ToListAsync();
 
@@ -284,6 +284,15 @@ namespace AcademyAgain.Services
 				// по ней было несколько: счётчик в сообщении не должен врать.
 				vacancy.is_open = true;
 				reopenedVacancy ??= vacancy.title;
+			}
+
+			// Мягко удаляем связанные кандидатские заявки
+			var candidateRequests = await db.CandidateRequests
+				.Where(r => r.candidate_user_id == userId && !r.is_deleted)
+				.ToListAsync();
+			foreach (var cr in candidateRequests)
+			{
+				cr.is_deleted = true;
 			}
 
 			user.status = 2;
