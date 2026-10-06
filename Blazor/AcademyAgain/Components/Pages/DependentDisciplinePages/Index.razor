@@ -1,7 +1,6 @@
 @page "/dependentdisciplines"
 @attribute [Authorize(Policy = "ManageData")]
 @rendermode InteractiveServer
-@using Microsoft.AspNetCore.Components.QuickGrid
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
@@ -20,29 +19,39 @@
     </div>
 </div>
 
-<QuickGrid Class="table context-table" Items="query" ItemKey="dependent => dependent.discipline.ToString() + '_' + dependent.dependent_discipline.ToString()" Pagination="Pagination">
-    <TemplateColumn Title="Дисциплина" Sortable="true" SortBy="GridSort<DependentDiscipline>.ByAscending(d => DisciplineName(d.discipline))" Context="dependent">
-        <div class="row-key @RowClass(dependent)" data-item-key="@GetKey(dependent)">
-            <a class="table-link" href="@($"/disciplines/details?discipline_id={dependent.discipline}")">@DisciplineName(dependent.discipline)</a>
+<DataList TItem="DependentDiscipline" Items="@filtered" KeySelector="GetKey" RowCssClass="RowClass"
+          State="Pagination" Sorts="@Sorts"
+          EmptyTitle="Зависимые дисциплины не найдены"
+          EmptyMessage="Измените поисковый запрос или создайте связь.">
+    <Row Context="dependent">
+        <div class="dl-head">
+            <div class="dl-title">
+                <a class="table-link" href="@($"/disciplines/details?discipline_id={dependent.discipline}")">@DisciplineName(dependent.discipline)</a>
+            </div>
         </div>
-    </TemplateColumn>
-    <TemplateColumn Title="Зависимая дисциплина" Sortable="true" SortBy="GridSort<DependentDiscipline>.ByAscending(d => DisciplineName(d.dependent_discipline))" Context="dependent">
-        <a class="table-link" href="@($"/disciplines/details?discipline_id={dependent.dependent_discipline}")">@DisciplineName(dependent.dependent_discipline)</a>
-    </TemplateColumn>
-</QuickGrid>
-
-<div class="paginator">
-    <span class="badge bg-secondary total-badge">Всего: @TotalCount</span>
-    <AppPaginator State="Pagination" OnPageSizeChanged="HandlePageSizeChanged" />
-</div>
+        <div class="dl-fields">
+            <div class="dl-field">
+                <span class="dl-label">Зависимая дисциплина</span>
+                <span class="dl-value">
+                    <a class="table-link" href="@($"/disciplines/details?discipline_id={dependent.dependent_discipline}")">@DisciplineName(dependent.dependent_discipline)</a>
+                </span>
+            </div>
+        </div>
+    </Row>
+</DataList>
 
 <RowContextMenu MenuItems="@MenuItems" X="@MenuX" Y="@MenuY" OnClose="CloseMenu" />
 
 @code {
     private List<DependentDiscipline> allItems = new();
-    private IQueryable<DependentDiscipline> query = new List<DependentDiscipline>().AsQueryable();
     private List<DependentDiscipline> filtered = new();
     private Dictionary<int, string> disciplineNames = new();
+
+    private List<ListSort<DependentDiscipline>> Sorts => new()
+    {
+        new("Дисциплина", d => DisciplineName(d.discipline)),
+        new("Зависимая дисциплина", d => DisciplineName(d.dependent_discipline)),
+    };
 
     protected override async Task OnInitializedAsync()
     {
@@ -55,7 +64,6 @@
     private void ApplyFilter()
     {
         filtered = ApplySearch(allItems).ToList();
-        query = filtered.AsQueryable();
         TotalCount = filtered.Count;
     }
 

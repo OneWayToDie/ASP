@@ -1,7 +1,6 @@
 @page "/schedules"
 @attribute [Authorize(Policy = "Teaching")]
 @rendermode InteractiveServer
-@using Microsoft.AspNetCore.Components.QuickGrid
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
@@ -52,43 +51,66 @@
     </select>
 </div>
 
-<QuickGrid Class="table context-table" Items="query" ItemKey="schedule => schedule.lesson_id" Pagination="Pagination">
-    <TemplateColumn Title="Группа" Sortable="true" SortBy="GridSort<Schedule>.ByAscending(s => GroupName(s.group))" Context="schedule">
-        <div class="row-key @RowClass(schedule)" data-item-key="@GetKey(schedule)">
-            <a class="table-link" href="@($"/groups/details?group_id={schedule.group}")">@(GroupName(schedule.group))</a>
+<DataList TItem="Schedule" Items="@filtered" KeySelector="GetKey" RowCssClass="RowClass"
+          State="Pagination" Sorts="@Sorts"
+          EmptyTitle="Занятия не найдены"
+          EmptyMessage="Измените фильтры периода, группы, преподавателя или семестра.">
+    <Row Context="schedule">
+        <div class="dl-head">
+            <div class="dl-title">
+                <a class="table-link" href="@($"/groups/details?group_id={schedule.group}")">@(GroupName(schedule.group))</a>
+            </div>
+            <span class="badge @(schedule.spent ? "text-bg-success" : "text-bg-secondary")">@(schedule.spent ? "Проведено" : "Не проведено")</span>
         </div>
-    </TemplateColumn>
-    <TemplateColumn Title="Дисциплина" Sortable="true" SortBy="GridSort<Schedule>.ByAscending(s => DisciplineName(s.discipline))" Context="schedule">
-        <a class="table-link" href="@($"/disciplines/details?discipline_id={schedule.discipline}")">@(DisciplineName(schedule.discipline))</a>
-    </TemplateColumn>
-    <TemplateColumn Title="Преподаватель" Sortable="true" SortBy="GridSort<Schedule>.ByAscending(s => TeacherName(s.teacher))" Context="schedule">
-        <a class="table-link" href="@($"/teachers/details?teacher_id={schedule.teacher}")">@(TeacherName(schedule.teacher))</a>
-    </TemplateColumn>
-    <PropertyColumn Property="schedule => schedule.date" Title="Дата" Format="dd.MM.yyyy" Sortable="true" />
-    <PropertyColumn Property="schedule => schedule.time" Title="Время" Sortable="true" />
-    <TemplateColumn Title="Семестр / неделя" Sortable="true" SortBy="GridSort<Schedule>.ByAscending(s => SemesterName(s.semester_id))" Context="schedule">
-        @SemesterCell(schedule)
-    </TemplateColumn>
-    <TemplateColumn Title="Проведено" Sortable="true" SortBy="GridSort<Schedule>.ByAscending(s => s.spent)" Context="schedule">
-        @(schedule.spent ? "Да" : "Нет")
-    </TemplateColumn>
-</QuickGrid>
-
-<div class="paginator">
-    <span class="badge bg-secondary total-badge">Всего: @TotalCount</span>
-    <AppPaginator State="Pagination" OnPageSizeChanged="HandlePageSizeChanged" />
-</div>
+        <div class="dl-fields">
+            <div class="dl-field">
+                <span class="dl-label">Дисциплина</span>
+                <span class="dl-value">
+                    <a class="table-link" href="@($"/disciplines/details?discipline_id={schedule.discipline}")">@(DisciplineName(schedule.discipline))</a>
+                </span>
+            </div>
+            <div class="dl-field">
+                <span class="dl-label">Преподаватель</span>
+                <span class="dl-value">
+                    <a class="table-link" href="@($"/teachers/details?teacher_id={schedule.teacher}")">@(TeacherName(schedule.teacher))</a>
+                </span>
+            </div>
+            <div class="dl-field">
+                <span class="dl-label">Дата</span>
+                <span class="dl-value">@schedule.date?.ToString("dd.MM.yyyy")</span>
+            </div>
+            <div class="dl-field">
+                <span class="dl-label">Время</span>
+                <span class="dl-value">@schedule.time</span>
+            </div>
+            <div class="dl-field">
+                <span class="dl-label">Семестр / неделя</span>
+                <span class="dl-value">@SemesterCell(schedule)</span>
+            </div>
+        </div>
+    </Row>
+</DataList>
 
 <RowContextMenu MenuItems="@MenuItems" X="@MenuX" Y="@MenuY" OnClose="CloseMenu" />
 
 @code {
     private List<Schedule> allItems = new();
-    private IQueryable<Schedule> query = new List<Schedule>().AsQueryable();
     private List<Schedule> filtered = new();
     private Dictionary<int, string> groups = new();
     private Dictionary<int, string> disciplines = new();
     private Dictionary<int, string> teachers = new();
     private Dictionary<int, Models.Semester> semesterMap = new();
+
+    private List<ListSort<Schedule>> Sorts => new()
+    {
+        new("Группа", s => GroupName(s.group)),
+        new("Дисциплина", s => DisciplineName(s.discipline)),
+        new("Преподаватель", s => TeacherName(s.teacher)),
+        new("Дата", s => s.date),
+        new("Время", s => s.time),
+        new("Семестр", s => SemesterName(s.semester_id)),
+        new("Проведено", s => s.spent),
+    };
 
     private string periodFilter = "all";
     private int groupFilter;
@@ -142,7 +164,6 @@
     private void ApplyFilter()
     {
         filtered = ApplySearch(Filtered()).ToList();
-        query = filtered.AsQueryable();
         TotalCount = filtered.Count;
     }
 

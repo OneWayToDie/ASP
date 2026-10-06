@@ -36,33 +36,40 @@ else if (Rows.Count == 0)
 }
 else
 {
-    <table class="table context-table">
-        <thead>
-            <tr>
-                <th>Студент</th>
-                <th class="text-end">Проведено</th>
-                <th class="text-end">Присутств.</th>
-                <th class="text-end">Пропуски</th>
-                <th class="text-end">Посещаемость</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var row in Rows.OrderByDescending(r => r.Percent))
-            {
-                <tr>
-                    <td>@row.Student</td>
-                    <td class="text-end">@row.Total</td>
-                    <td class="text-end">@row.Present</td>
-                    <td class="text-end">@row.Missed</td>
-                    <td class="text-end">@row.Percent.ToString("0.#")%</td>
-                </tr>
-            }
-        </tbody>
-    </table>
+    <DataList TItem="AttendanceRow" Items="Rows" KeySelector="r => r.Student"
+              View="blocks" Sorts="@Sorts" InitialSortIndex="1" InitialSortDesc="true"
+              EmptyTitle="Нет данных">
+        <Row Context="r">
+            <div class="dl-head">
+                <div class="dl-title">@r.Student</div>
+                <div class="dl-big">@r.Percent.ToString("0.#")%</div>
+            </div>
+            <div class="dl-fields">
+                <div class="dl-field">
+                    <span class="dl-label">Проведено</span>
+                    <span class="dl-value">@r.Total</span>
+                </div>
+                <div class="dl-field">
+                    <span class="dl-label">Присутств.</span>
+                    <span class="dl-value">@r.Present</span>
+                </div>
+                <div class="dl-field">
+                    <span class="dl-label">Пропуски</span>
+                    <span class="dl-value">@r.Missed</span>
+                </div>
+            </div>
+        </Row>
+    </DataList>
 }
 
 @code {
     private sealed record AttendanceRow(string Student, int Total, int Present, int Missed, double Percent);
+
+    private List<ListSort<AttendanceRow>> Sorts => new()
+    {
+        new("Студент", r => r.Student),
+        new("Посещаемость", r => r.Percent),
+    };
 
     private int groupFilter;
     private Dictionary<int, string> groups = new();

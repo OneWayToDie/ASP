@@ -1,7 +1,6 @@
 @page "/students"
 @attribute [Authorize(Policy = "StudyProcessView")]
 @rendermode InteractiveServer
-@using Microsoft.AspNetCore.Components.QuickGrid
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
@@ -50,9 +49,12 @@
     </select>
 </div>
 
-<QuickGrid Class="table context-table" Items="filteredStudents" ItemKey="s => s.stud_id" Pagination="Pagination">
-    <TemplateColumn Title="Фото" Context="s">
-        <div class="row-key @RowClass(s)" data-item-key="@GetKey(s)">
+<DataList TItem="Student" Items="filteredStudents" KeySelector="GetKey" RowCssClass="RowClass"
+          State="Pagination" Sorts="@Sorts"
+          EmptyTitle="Студенты не найдены"
+          EmptyMessage="Измените поисковый запрос или фильтры (направление, группа, карточка).">
+    <Row Context="s">
+        <div class="dl-head">
             @if (Photo.DataSrc(s.photo) is string src)
             {
                 <img class="photo-thumb" src="@src" alt="@(s.last_name) @(s.first_name)" />
@@ -61,34 +63,34 @@
             {
                 <span class="photo-empty">—</span>
             }
+            <div class="dl-title">@(StudentFullName(s))</div>
+            @if (s.filled_by_self)
+            {
+                <span class="badge text-bg-info" title="Карточку заполнил сам студент">студент</span>
+            }
+            else
+            {
+                <span class="badge text-bg-secondary" title="Карточку создала академия">академия</span>
+            }
         </div>
-    </TemplateColumn>
-    <PropertyColumn Property="s => s.last_name" Title="Фамилия" Sortable="true" />
-    <PropertyColumn Property="s => s.first_name" Title="Имя" Sortable="true" />
-    <PropertyColumn Property="s => s.middle_name" Title="Отчество" Sortable="true" />
-    <TemplateColumn Title="Группа" Sortable="true" SortBy="GridSort<Student>.ByAscending(s => GroupName(s.group))" Context="s">
-        <a class="table-link" href="@($"/groups/details?group_id={s.group}")">@GroupName(s.group)</a>
-    </TemplateColumn>
-    <TemplateColumn Title="Направление" Sortable="true" SortBy="GridSort<Student>.ByAscending(s => GroupDirectionName(s.group))" Context="s">
-        @GroupDirectionName(s.group)
-    </TemplateColumn>
-    <PropertyColumn Property="s => s.birth_date" Title="Дата рождения" Sortable="true" />
-    <TemplateColumn Title="Карточка" Sortable="true" SortBy="GridSort<Student>.ByAscending(s => s.filled_by_self ? 1 : 0)" Context="s">
-        @if (s.filled_by_self)
-        {
-            <span class="badge text-bg-info" title="Карточку заполнил сам студент">студент</span>
-        }
-        else
-        {
-            <span class="badge text-bg-secondary" title="Карточку создала академия">академия</span>
-        }
-    </TemplateColumn>
-</QuickGrid>
-
-<div class="paginator">
-    <span class="badge bg-secondary total-badge">Всего: @TotalCount</span>
-    <AppPaginator State="Pagination" OnPageSizeChanged="HandlePageSizeChanged" />
-</div>
+        <div class="dl-fields">
+            <div class="dl-field">
+                <span class="dl-label">Группа</span>
+                <span class="dl-value">
+                    <a class="table-link" href="@($"/groups/details?group_id={s.group}")">@GroupName(s.group)</a>
+                </span>
+            </div>
+            <div class="dl-field">
+                <span class="dl-label">Направление</span>
+                <span class="dl-value">@GroupDirectionName(s.group)</span>
+            </div>
+            <div class="dl-field">
+                <span class="dl-label">Дата рождения</span>
+                <span class="dl-value">@s.birth_date.ToString("dd.MM.yyyy")</span>
+            </div>
+        </div>
+    </Row>
+</DataList>
 
 <RowContextMenu MenuItems="@MenuItems" X="@MenuX" Y="@MenuY" OnClose="CloseMenu" />
 
@@ -102,6 +104,17 @@
     private int? selectedGroup;
     private int? selectedSelf;
     private bool IsStudent;
+
+    private List<ListSort<Student>> Sorts => new()
+    {
+        new("Фамилия", s => s.last_name),
+        new("Имя", s => s.first_name),
+        new("Отчество", s => s.middle_name),
+        new("Группа", s => GroupName(s.group)),
+        new("Направление", s => GroupDirectionName(s.group)),
+        new("Дата рождения", s => s.birth_date),
+        new("Карточка", s => s.filled_by_self ? 1 : 0),
+    };
 
     private List<Group> availableGroups
         => allGroups
@@ -210,6 +223,10 @@
         var groupId = allGroups.FirstOrDefault(g => g.group_id == id)?.direction;
         return directions.FirstOrDefault(d => d.direction_id == groupId)?.direction_name ?? "—";
     }
+
+    private static string StudentFullName(Student s)
+        => string.Join(" ", new[] { s.last_name, s.first_name, s.middle_name }
+            .Where(p => !string.IsNullOrWhiteSpace(p)));
 
     protected override string GetKey(Student s) => s.stud_id.ToString();
 

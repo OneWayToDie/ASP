@@ -1,7 +1,6 @@
 @page "/completedisciplines"
 @attribute [Authorize(Policy = "ManageData")]
 @rendermode InteractiveServer
-@using Microsoft.AspNetCore.Components.QuickGrid
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
@@ -20,30 +19,40 @@
     </div>
 </div>
 
-<QuickGrid Class="table context-table" Items="query" ItemKey="complete => complete.group.ToString() + '_' + complete.discipline.ToString()" Pagination="Pagination">
-    <TemplateColumn Title="Группа" Sortable="true" SortBy="GridSort<CompleteDiscipline>.ByAscending(c => GroupName(c.group))" Context="complete">
-        <div class="row-key @RowClass(complete)" data-item-key="@GetKey(complete)">
-            <a class="table-link" href="@($"/groups/details?group_id={complete.group}")">@GroupName(complete.group)</a>
+<DataList TItem="CompleteDiscipline" Items="@filtered" KeySelector="GetKey" RowCssClass="RowClass"
+          State="Pagination" Sorts="@Sorts"
+          EmptyTitle="Пройденные дисциплины не найдены"
+          EmptyMessage="Измените поисковый запрос или создайте связь.">
+    <Row Context="complete">
+        <div class="dl-head">
+            <div class="dl-title">
+                <a class="table-link" href="@($"/groups/details?group_id={complete.group}")">@GroupName(complete.group)</a>
+            </div>
         </div>
-    </TemplateColumn>
-    <TemplateColumn Title="Дисциплина" Sortable="true" SortBy="GridSort<CompleteDiscipline>.ByAscending(c => DisciplineName(c.discipline))" Context="complete">
-        <a class="table-link" href="@($"/disciplines/details?discipline_id={complete.discipline}")">@DisciplineName(complete.discipline)</a>
-    </TemplateColumn>
-</QuickGrid>
-
-<div class="paginator">
-    <span class="badge bg-secondary total-badge">Всего: @TotalCount</span>
-    <AppPaginator State="Pagination" OnPageSizeChanged="HandlePageSizeChanged" />
-</div>
+        <div class="dl-fields">
+            <div class="dl-field">
+                <span class="dl-label">Дисциплина</span>
+                <span class="dl-value">
+                    <a class="table-link" href="@($"/disciplines/details?discipline_id={complete.discipline}")">@DisciplineName(complete.discipline)</a>
+                </span>
+            </div>
+        </div>
+    </Row>
+</DataList>
 
 <RowContextMenu MenuItems="@MenuItems" X="@MenuX" Y="@MenuY" OnClose="CloseMenu" />
 
 @code {
     private List<CompleteDiscipline> allItems = new();
-    private IQueryable<CompleteDiscipline> query = new List<CompleteDiscipline>().AsQueryable();
     private List<CompleteDiscipline> filtered = new();
     private Dictionary<int, string> groupNames = new();
     private Dictionary<int, string> disciplineNames = new();
+
+    private List<ListSort<CompleteDiscipline>> Sorts => new()
+    {
+        new("Группа", c => GroupName(c.group)),
+        new("Дисциплина", c => DisciplineName(c.discipline)),
+    };
 
     protected override async Task OnInitializedAsync()
     {
@@ -57,7 +66,6 @@
     private void ApplyFilter()
     {
         filtered = ApplySearch(allItems).ToList();
-        query = filtered.AsQueryable();
         TotalCount = filtered.Count;
     }
 

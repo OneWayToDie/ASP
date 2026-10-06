@@ -10,9 +10,14 @@
             this.ref = null;
         },
         rowKey(target) {
-            const row = target && target.closest ? target.closest('table.context-table tr') : null;
-            if (!row) return null;
-            const cell = row.querySelector('[data-item-key]');
+            if (!target || !target.closest) return null;
+            // Строки таблиц (.context-table tr) и карточки-записи ([data-item-key]).
+            const el = target.closest('table.context-table tr, [data-item-key]');
+            if (!el) return null;
+            if (el.hasAttribute('data-item-key')) {
+                return el.getAttribute('data-item-key');
+            }
+            const cell = el.querySelector('[data-item-key]');
             return cell ? cell.getAttribute('data-item-key') : null;
         },
     };

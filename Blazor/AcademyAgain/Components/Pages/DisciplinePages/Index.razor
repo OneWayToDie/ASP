@@ -1,7 +1,6 @@
 @page "/disciplines"
 @attribute [Authorize(Policy = "ManageData")]
 @rendermode InteractiveServer
-@using Microsoft.AspNetCore.Components.QuickGrid
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
@@ -20,26 +19,34 @@
     </div>
 </div>
 
-<QuickGrid Class="table context-table" Items="query" ItemKey="discipline => discipline.discipline_id" Pagination="Pagination">
-    <TemplateColumn Title="Название" Sortable="true" SortBy="GridSort<Discipline>.ByAscending(d => d.discipline_name)" Context="discipline">
-        <div class="row-key @RowClass(discipline)" data-item-key="@GetKey(discipline)">
-            @DisciplineName(discipline)
+<DataList TItem="Discipline" Items="@filtered" KeySelector="GetKey" RowCssClass="RowClass"
+          State="Pagination" Sorts="@Sorts"
+          EmptyTitle="Дисциплины не найдены"
+          EmptyMessage="Измените поисковый запрос или создайте дисциплину.">
+    <Row Context="discipline">
+        <div class="dl-head">
+            <div class="dl-title">@DisciplineName(discipline)</div>
         </div>
-    </TemplateColumn>
-    <PropertyColumn Property="discipline => discipline.number_of_lessons" Title="Кол-во занятий" Sortable="true" />
-</QuickGrid>
-
-<div class="paginator">
-    <span class="badge bg-secondary total-badge">Всего: @TotalCount</span>
-    <AppPaginator State="Pagination" OnPageSizeChanged="HandlePageSizeChanged" />
-</div>
+        <div class="dl-fields">
+            <div class="dl-field">
+                <span class="dl-label">Кол-во занятий</span>
+                <span class="dl-value">@discipline.number_of_lessons</span>
+            </div>
+        </div>
+    </Row>
+</DataList>
 
 <RowContextMenu MenuItems="@MenuItems" X="@MenuX" Y="@MenuY" OnClose="CloseMenu" />
 
 @code {
     private List<Discipline> allItems = new();
-    private IQueryable<Discipline> query = new List<Discipline>().AsQueryable();
     private List<Discipline> filtered = new();
+
+    private List<ListSort<Discipline>> Sorts => new()
+    {
+        new("Название", d => DisciplineName(d)),
+        new("Кол-во занятий", d => d.number_of_lessons),
+    };
 
     protected override async Task OnInitializedAsync()
     {
@@ -51,7 +58,6 @@
     private void ApplyFilter()
     {
         filtered = ApplySearch(allItems).ToList();
-        query = filtered.AsQueryable();
         TotalCount = filtered.Count;
     }
 

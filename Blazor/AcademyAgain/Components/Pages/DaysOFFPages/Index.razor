@@ -1,7 +1,6 @@
 @page "/daysoffs"
 @attribute [Authorize(Policy = "ManageData")]
 @rendermode InteractiveServer
-@using Microsoft.AspNetCore.Components.QuickGrid
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
@@ -20,29 +19,35 @@
     </div>
 </div>
 
-<QuickGrid Class="table context-table" Items="query" ItemKey="daysoff => daysoff.date" Pagination="Pagination">
-    <TemplateColumn Title="Дата" Sortable="true" SortBy="GridSort<DaysOFF>.ByAscending(d => d.date)" Context="daysoff">
-        <div class="row-key @RowClass(daysoff)" data-item-key="@GetKey(daysoff)">
-            @daysoff.date.ToString("dd.MM.yyyy")
+<DataList TItem="DaysOFF" Items="@filtered" KeySelector="GetKey" RowCssClass="RowClass"
+          State="Pagination" Sorts="@Sorts"
+          EmptyTitle="Выходные дни не найдены"
+          EmptyMessage="Измените поисковый запрос или создайте выходной.">
+    <Row Context="daysoff">
+        <div class="dl-head">
+            <div class="dl-title">@daysoff.date.ToString("dd.MM.yyyy")</div>
         </div>
-    </TemplateColumn>
-    <TemplateColumn Title="Праздник" Sortable="true" SortBy="GridSort<DaysOFF>.ByAscending(d => HolidayName(d.holiday))" Context="daysoff">
-        @HolidayName(daysoff.holiday)
-    </TemplateColumn>
-</QuickGrid>
-
-<div class="paginator">
-    <span class="badge bg-secondary total-badge">Всего: @TotalCount</span>
-    <AppPaginator State="Pagination" OnPageSizeChanged="HandlePageSizeChanged" />
-</div>
+        <div class="dl-fields">
+            <div class="dl-field">
+                <span class="dl-label">Праздник</span>
+                <span class="dl-value">@HolidayName(daysoff.holiday)</span>
+            </div>
+        </div>
+    </Row>
+</DataList>
 
 <RowContextMenu MenuItems="@MenuItems" X="@MenuX" Y="@MenuY" OnClose="CloseMenu" />
 
 @code {
     private List<DaysOFF> allItems = new();
-    private IQueryable<DaysOFF> query = new List<DaysOFF>().AsQueryable();
     private List<DaysOFF> filtered = new();
     private Dictionary<int, string> holidayNames = new();
+
+    private List<ListSort<DaysOFF>> Sorts => new()
+    {
+        new("Дата", d => d.date),
+        new("Праздник", d => HolidayName(d.holiday)),
+    };
 
     protected override async Task OnInitializedAsync()
     {
@@ -55,7 +60,6 @@
     private void ApplyFilter()
     {
         filtered = ApplySearch(allItems).ToList();
-        query = filtered.AsQueryable();
         TotalCount = filtered.Count;
     }
 

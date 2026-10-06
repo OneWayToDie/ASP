@@ -1,7 +1,6 @@
 @page "/holidays"
 @attribute [Authorize(Policy = "ManageData")]
 @rendermode InteractiveServer
-@using Microsoft.AspNetCore.Components.QuickGrid
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
@@ -20,30 +19,44 @@
     </div>
 </div>
 
-<QuickGrid Class="table context-table" Items="query" ItemKey="holiday => holiday.holiday_id" Pagination="Pagination">
-    <TemplateColumn Title="Название" Sortable="true" SortBy="GridSort<Holiday>.ByAscending(h => h.holiday_name)" Context="holiday">
-        <div class="row-key @RowClass(holiday)" data-item-key="@GetKey(holiday)">
-            @HolidayName(holiday)
+<DataList TItem="Holiday" Items="@filtered" KeySelector="GetKey" RowCssClass="RowClass"
+          State="Pagination" Sorts="@Sorts"
+          EmptyTitle="Праздники не найдены"
+          EmptyMessage="Измените поисковый запрос или создайте праздник.">
+    <Row Context="holiday">
+        <div class="dl-head">
+            <div class="dl-title">@HolidayName(holiday)</div>
         </div>
-    </TemplateColumn>
-    <PropertyColumn Property="holiday => holiday.duration" Title="Длительность" Sortable="true" />
-    <TemplateColumn Title="Месяц" Sortable="true" SortBy="GridSort<Holiday>.ByAscending(h => h.month)" Context="holiday">
-        @MonthName(holiday.month)
-    </TemplateColumn>
-    <PropertyColumn Property="holiday => holiday.day" Title="День" Sortable="true" />
-</QuickGrid>
-
-<div class="paginator">
-    <span class="badge bg-secondary total-badge">Всего: @TotalCount</span>
-    <AppPaginator State="Pagination" OnPageSizeChanged="HandlePageSizeChanged" />
-</div>
+        <div class="dl-fields">
+            <div class="dl-field">
+                <span class="dl-label">Длительность</span>
+                <span class="dl-value">@holiday.duration</span>
+            </div>
+            <div class="dl-field">
+                <span class="dl-label">Месяц</span>
+                <span class="dl-value">@MonthName(holiday.month)</span>
+            </div>
+            <div class="dl-field">
+                <span class="dl-label">День</span>
+                <span class="dl-value">@holiday.day</span>
+            </div>
+        </div>
+    </Row>
+</DataList>
 
 <RowContextMenu MenuItems="@MenuItems" X="@MenuX" Y="@MenuY" OnClose="CloseMenu" />
 
 @code {
     private List<Holiday> allItems = new();
-    private IQueryable<Holiday> query = new List<Holiday>().AsQueryable();
     private List<Holiday> filtered = new();
+
+    private List<ListSort<Holiday>> Sorts => new()
+    {
+        new("Название", h => HolidayName(h)),
+        new("Длительность", h => h.duration),
+        new("Месяц", h => h.month),
+        new("День", h => h.day),
+    };
 
     private static readonly string[] MonthNames = { "", "январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь" };
 
@@ -57,7 +70,6 @@
     private void ApplyFilter()
     {
         filtered = ApplySearch(allItems).ToList();
-        query = filtered.AsQueryable();
         TotalCount = filtered.Count;
     }
 

@@ -1,7 +1,6 @@
 @page "/directions"
 @attribute [Authorize(Policy = "ManageData")]
 @rendermode InteractiveServer
-@using Microsoft.AspNetCore.Components.QuickGrid
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
@@ -20,25 +19,27 @@
     </div>
 </div>
 
-<QuickGrid Class="table context-table" Items="query" ItemKey="direction => direction.direction_id" Pagination="Pagination">
-    <TemplateColumn Title="Название" Sortable="true" SortBy="GridSort<Direction>.ByAscending(d => d.direction_name)" Context="direction">
-        <div class="row-key @RowClass(direction)" data-item-key="@GetKey(direction)">
-            @DirectionName(direction)
+<DataList TItem="Direction" Items="@filtered" KeySelector="GetKey" RowCssClass="RowClass"
+          State="Pagination" Sorts="@Sorts"
+          EmptyTitle="Направления не найдены"
+          EmptyMessage="Измените поисковый запрос или создайте направление.">
+    <Row Context="direction">
+        <div class="dl-head">
+            <div class="dl-title">@DirectionName(direction)</div>
         </div>
-    </TemplateColumn>
-</QuickGrid>
-
-<div class="paginator">
-    <span class="badge bg-secondary total-badge">Всего: @TotalCount</span>
-    <AppPaginator State="Pagination" OnPageSizeChanged="HandlePageSizeChanged" />
-</div>
+    </Row>
+</DataList>
 
 <RowContextMenu MenuItems="@MenuItems" X="@MenuX" Y="@MenuY" OnClose="CloseMenu" />
 
 @code {
     private List<Direction> allItems = new();
-    private IQueryable<Direction> query = new List<Direction>().AsQueryable();
     private List<Direction> filtered = new();
+
+    private List<ListSort<Direction>> Sorts => new()
+    {
+        new("Название", d => DirectionName(d)),
+    };
 
     protected override async Task OnInitializedAsync()
     {
@@ -50,7 +51,6 @@
     private void ApplyFilter()
     {
         filtered = ApplySearch(allItems).ToList();
-        query = filtered.AsQueryable();
         TotalCount = filtered.Count;
     }
 

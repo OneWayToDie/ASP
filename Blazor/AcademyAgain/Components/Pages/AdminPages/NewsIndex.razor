@@ -1,7 +1,6 @@
 @page "/admin/news"
 @attribute [Authorize(Policy = "ManageData")]
 @rendermode InteractiveServer
-@using Microsoft.AspNetCore.Components.QuickGrid
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @inject IDbContextFactory<AcademyAgainContext> DbFactory
@@ -19,35 +18,42 @@
     </div>
 </div>
 
-<QuickGrid Class="table context-table" Items="query" ItemKey="n => n.news_id" Pagination="Pagination">
-    <TemplateColumn Title="Заголовок" Sortable="true" SortBy="GridSort<News>.ByAscending(n => n.title)" Context="news">
-        <div class="row-key @RowClass(news)" data-item-key="@GetKey(news)">
-            @NewsTitle(news)
+<DataList TItem="News" Items="@filtered" KeySelector="GetKey" RowCssClass="RowClass"
+          State="Pagination" Sorts="@Sorts"
+          EmptyTitle="Новости не найдены"
+          EmptyMessage="Измените поисковый запрос или создайте новость.">
+    <Row Context="news">
+        <div class="dl-head">
+            <div class="dl-title">@NewsTitle(news)</div>
+            <span class="badge @(news.is_published ? "text-bg-success" : "text-bg-secondary")">@(news.is_published ? "Опубликовано" : "Черновик")</span>
         </div>
-    </TemplateColumn>
-    <TemplateColumn Title="Дата" Sortable="true" SortBy="GridSort<News>.ByAscending(n => n.published_at)" Context="news">
-        @(news.published_at?.ToString("dd.MM.yyyy") ?? "—")
-    </TemplateColumn>
-    <TemplateColumn Title="Статус" Sortable="true" SortBy="GridSort<News>.ByAscending(n => n.is_published)" Context="news">
-        <span class="badge @(news.is_published ? "text-bg-success" : "text-bg-secondary")">@(news.is_published ? "Опубликовано" : "Черновик")</span>
-    </TemplateColumn>
-    <TemplateColumn Title="Автор" Context="news">
-        @AuthorName(news.author_id)
-    </TemplateColumn>
-</QuickGrid>
-
-<div class="paginator">
-    <span class="badge bg-secondary total-badge">Всего: @TotalCount</span>
-    <AppPaginator State="Pagination" OnPageSizeChanged="HandlePageSizeChanged" />
-</div>
+        <div class="dl-fields">
+            <div class="dl-field">
+                <span class="dl-label">Дата</span>
+                <span class="dl-value">@(news.published_at?.ToString("dd.MM.yyyy") ?? "—")</span>
+            </div>
+            <div class="dl-field">
+                <span class="dl-label">Автор</span>
+                <span class="dl-value">@AuthorName(news.author_id)</span>
+            </div>
+        </div>
+    </Row>
+</DataList>
 
 <RowContextMenu MenuItems="@MenuItems" X="@MenuX" Y="@MenuY" OnClose="CloseMenu" />
 
 @code {
     private List<News> allItems = new();
-    private IQueryable<News> query = new List<News>().AsQueryable();
     private List<News> filtered = new();
     private Dictionary<int, string> authors = new();
+
+    private List<ListSort<News>> Sorts => new()
+    {
+        new("Заголовок", n => NewsTitle(n)),
+        new("Дата", n => n.published_at),
+        new("Статус", n => n.is_published),
+        new("Автор", n => AuthorName(n.author_id)),
+    };
 
     protected override async Task OnInitializedAsync()
     {
@@ -63,7 +69,6 @@
     private void ApplyFilter()
     {
         filtered = ApplySearch(allItems).ToList();
-        query = filtered.AsQueryable();
         TotalCount = filtered.Count;
     }
 

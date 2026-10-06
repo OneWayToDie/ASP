@@ -45,33 +45,51 @@
 
     [Parameter] public EventCallback<int> OnPageSizeChanged { get; set; }
 
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    [Parameter] public int? TotalItemCount { get; set; }
+
     private async Task OnSizeChanged(ChangeEventArgs e)
     {
         if (int.TryParse(e.Value?.ToString(), out var size))
         {
             await OnPageSizeChanged.InvokeAsync(size);
+            await OnChanged.InvokeAsync();
         }
     }
 
     private int Current => State.CurrentPageIndex + 1;
 
-    private int? TotalPages => State.LastPageIndex is int last ? last + 1 : null;
+    private int? LastIndex
+    {
+        get
+        {
+            if (TotalItemCount is int total)
+            {
+                return Math.Max(0, (total - 1) / Math.Max(1, State.ItemsPerPage));
+            }
+            return State.LastPageIndex;
+        }
+    }
+
+    private int? TotalPages => LastIndex is int last ? last + 1 : null;
 
     private bool HasPreviousPage => State.CurrentPageIndex > 0;
 
-    private bool HasNextPage => State.LastPageIndex is int last && State.CurrentPageIndex < last;
+    private bool HasNextPage => LastIndex is int last && State.CurrentPageIndex < last;
 
-    private bool IsLast => State.LastPageIndex is int last && State.CurrentPageIndex == last;
+    private bool IsLast => LastIndex is int last && State.CurrentPageIndex == last;
 
     private string LastTitle => IsLast ? "Первая страница" : "Последняя страница";
 
-    private int Last => State.LastPageIndex ?? State.CurrentPageIndex;
+    private int Last => LastIndex ?? State.CurrentPageIndex;
 
     private async Task GoToAsync(int index)
     {
-        var target = Math.Clamp(index, 0, State.LastPageIndex ?? int.MaxValue);
+        var target = Math.Clamp(index, 0, LastIndex ?? int.MaxValue);
         if (target == State.CurrentPageIndex) return;
         await State.SetCurrentPageIndexAsync(target);
         StateHasChanged();
+        await OnChanged.InvokeAsync();
     }
 }

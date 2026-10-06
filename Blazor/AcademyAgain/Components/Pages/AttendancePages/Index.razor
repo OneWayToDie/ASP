@@ -1,7 +1,6 @@
 @page "/attendances"
 @attribute [Authorize(Policy = "StudyProcessView")]
 @rendermode InteractiveServer
-@using Microsoft.AspNetCore.Components.QuickGrid
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
@@ -26,41 +25,50 @@
     </div>
 </div>
 
-<QuickGrid Class="table context-table" Items="query" ItemKey="att => att.student.ToString() + '_' + att.lesson.ToString()" Pagination="Pagination">
-    <TemplateColumn Title="Студент" Sortable="true" SortBy="GridSort<Attendance>.ByAscending(a => StudentName(a.student))" Context="att">
-        <div class="row-key @RowClass(att)" data-item-key="@GetKey(att)">
-            <a class="table-link" href="@($"/students/details?stud_id={att.student}")">@(StudentName(att.student))</a>
+<DataList TItem="Attendance" Items="@filtered" KeySelector="GetKey" RowCssClass="RowClass"
+          State="Pagination" Sorts="@Sorts"
+          EmptyTitle="Записи не найдены"
+          EmptyMessage="Измените поисковый запрос или создайте запись посещаемости.">
+    <Row Context="att">
+        <div class="dl-head">
+            <div class="dl-title">
+                <a class="table-link" href="@($"/students/details?stud_id={att.student}")">@(StudentName(att.student))</a>
+            </div>
+            <span class="badge @(att.present ? "text-bg-success" : "text-bg-secondary")">@(att.present ? "Да" : "Нет")</span>
         </div>
-    </TemplateColumn>
-    <TemplateColumn Title="Занятие" Sortable="true" SortBy="GridSort<Attendance>.ByAscending(a => LessonName(a.lesson))" Context="att">
-        @if (IsStudent)
-        {
-            @(LessonName(att.lesson))
-        }
-        else
-        {
-            <a class="table-link" href="@($"/schedules/details?lesson_id={att.lesson}")">@(LessonName(att.lesson))</a>
-        }
-    </TemplateColumn>
-    <TemplateColumn Title="Присутствовал" Sortable="true" SortBy="GridSort<Attendance>.ByAscending(a => a.present)" Context="att">
-        @(att.present ? "Да" : "Нет")
-    </TemplateColumn>
-</QuickGrid>
-
-<div class="paginator">
-    <span class="badge bg-secondary total-badge">Всего: @TotalCount</span>
-    <AppPaginator State="Pagination" OnPageSizeChanged="HandlePageSizeChanged" />
-</div>
+        <div class="dl-fields">
+            <div class="dl-field">
+                <span class="dl-label">Занятие</span>
+                <span class="dl-value">
+                    @if (IsStudent)
+                    {
+                        @(LessonName(att.lesson))
+                    }
+                    else
+                    {
+                        <a class="table-link" href="@($"/schedules/details?lesson_id={att.lesson}")">@(LessonName(att.lesson))</a>
+                    }
+                </span>
+            </div>
+        </div>
+    </Row>
+</DataList>
 
 <RowContextMenu MenuItems="@MenuItems" X="@MenuX" Y="@MenuY" OnClose="CloseMenu" />
 
 @code {
     private List<Attendance> allItems = new();
-    private IQueryable<Attendance> query = new List<Attendance>().AsQueryable();
     private List<Attendance> filtered = new();
     private Dictionary<int, string> students = new();
     private Dictionary<long, string> lessonNames = new();
     private bool IsStudent;
+
+    private List<ListSort<Attendance>> Sorts => new()
+    {
+        new("Студент", a => StudentName(a.student)),
+        new("Занятие", a => LessonName(a.lesson)),
+        new("Присутствовал", a => a.present),
+    };
 
     protected override async Task OnInitializedAsync()
     {
@@ -95,7 +103,6 @@
     private void ApplyFilter()
     {
         filtered = ApplySearch(allItems).ToList();
-        query = filtered.AsQueryable();
         TotalCount = filtered.Count;
     }
 

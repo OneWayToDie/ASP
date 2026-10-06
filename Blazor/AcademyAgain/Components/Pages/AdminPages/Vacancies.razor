@@ -32,39 +32,35 @@
     }
     else
     {
-        <table class="table">
-            <thead>
-                <tr>
-                    <th>Название</th>
-                    <th>Должность</th>
-                    <th>Дисциплина</th>
-                    <th>Статус</th>
-                    <th>Создана</th>
-                    <th style="width:220px"></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var row in Rows)
-                {
-                    <tr>
-                        <td class="fw-semibold">@row.Title</td>
-                        <td><span class="badge text-bg-secondary">Должность: @row.Position</span></td>
-                        <td>@(string.IsNullOrWhiteSpace(row.Discipline) ? "—" : row.Discipline)</td>
-                        <td>
-                            <button type="button" class="btn btn-sm @(row.IsOpen ? "btn-success" : "btn-outline-secondary")"
-                                    title="@(row.IsOpen ? "Скрыть вакансию" : "Опубликовать вакансию")"
-                                    @onclick="() => ToggleOpenAsync(row)">@(row.IsOpen ? "Открыта" : "Закрыта")</button>
-                        </td>
-                        <td>@row.CreatedAt</td>
-                        <td class="text-end text-nowrap">
-                            <a class="btn btn-sm btn-outline-secondary" href="admin/vacancies/edit?vacancy_id=@row.Id">Изменить</a>
-                            <a class="btn btn-sm btn-outline-danger" href="admin/vacancies/delete?vacancy_id=@row.Id">Удалить</a>
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-        <a class="btn btn-outline-secondary" href="vacancies">Публичная страница</a>
+        <DataList TItem="VacancyRow" Items="Rows" KeySelector="v => v.Id.ToString()">
+            <Row Context="row">
+                <div class="dl-head">
+                    <div class="dl-title">@row.Title</div>
+                    <div class="dl-actions">
+                        <button type="button" class="btn btn-sm @(row.IsOpen ? "btn-success" : "btn-outline-secondary")"
+                                title="@(row.IsOpen ? "Скрыть вакансию" : "Опубликовать вакансию")"
+                                @onclick="() => ToggleOpenAsync(row)">@(row.IsOpen ? "Открыта" : "Закрыта")</button>
+                        <a class="btn btn-sm btn-outline-secondary" href="admin/vacancies/edit?vacancy_id=@row.Id">Изменить</a>
+                        <a class="btn btn-sm btn-outline-danger" href="admin/vacancies/delete?vacancy_id=@row.Id">Удалить</a>
+                    </div>
+                </div>
+                <div class="dl-fields">
+                    <div class="dl-field">
+                        <span class="dl-label">Должность</span>
+                        <span class="dl-value"><span class="badge text-bg-secondary">@row.Position</span></span>
+                    </div>
+                    <div class="dl-field">
+                        <span class="dl-label">Дисциплина</span>
+                        <span class="dl-value">@(string.IsNullOrWhiteSpace(row.Discipline) ? "—" : row.Discipline)</span>
+                    </div>
+                    <div class="dl-field">
+                        <span class="dl-label">Создана</span>
+                        <span class="dl-value">@row.CreatedAt</span>
+                    </div>
+                </div>
+            </Row>
+        </DataList>
+        <a class="btn btn-outline-secondary mt-2" href="vacancies">Публичная страница</a>
     }
 }
 else

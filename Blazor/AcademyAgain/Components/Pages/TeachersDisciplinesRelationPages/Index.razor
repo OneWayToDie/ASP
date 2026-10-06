@@ -1,7 +1,6 @@
 @page "/teachersdisciplinesrelations"
 @attribute [Authorize(Policy = "ManageData")]
 @rendermode InteractiveServer
-@using Microsoft.AspNetCore.Components.QuickGrid
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
@@ -20,30 +19,40 @@
     </div>
 </div>
 
-<QuickGrid Class="table context-table" Items="query" ItemKey="relation => relation.teacher.ToString() + '_' + relation.discipline.ToString()" Pagination="Pagination">
-    <TemplateColumn Title="Преподаватель" Sortable="true" SortBy="GridSort<TeachersDisciplinesRelation>.ByAscending(r => TeacherName(r.teacher))" Context="relation">
-        <div class="row-key @RowClass(relation)" data-item-key="@GetKey(relation)">
-            <a class="table-link" href="@($"/teachers/details?teacher_id={relation.teacher}")">@TeacherName(relation.teacher)</a>
+<DataList TItem="TeachersDisciplinesRelation" Items="@filtered" KeySelector="GetKey" RowCssClass="RowClass"
+          State="Pagination" Sorts="@Sorts"
+          EmptyTitle="Связи не найдены"
+          EmptyMessage="Измените поисковый запрос или создайте связь.">
+    <Row Context="relation">
+        <div class="dl-head">
+            <div class="dl-title">
+                <a class="table-link" href="@($"/teachers/details?teacher_id={relation.teacher}")">@TeacherName(relation.teacher)</a>
+            </div>
         </div>
-    </TemplateColumn>
-    <TemplateColumn Title="Дисциплина" Sortable="true" SortBy="GridSort<TeachersDisciplinesRelation>.ByAscending(r => DisciplineName(r.discipline))" Context="relation">
-        <a class="table-link" href="@($"/disciplines/details?discipline_id={relation.discipline}")">@DisciplineName(relation.discipline)</a>
-    </TemplateColumn>
-</QuickGrid>
-
-<div class="paginator">
-    <span class="badge bg-secondary total-badge">Всего: @TotalCount</span>
-    <AppPaginator State="Pagination" OnPageSizeChanged="HandlePageSizeChanged" />
-</div>
+        <div class="dl-fields">
+            <div class="dl-field">
+                <span class="dl-label">Дисциплина</span>
+                <span class="dl-value">
+                    <a class="table-link" href="@($"/disciplines/details?discipline_id={relation.discipline}")">@DisciplineName(relation.discipline)</a>
+                </span>
+            </div>
+        </div>
+    </Row>
+</DataList>
 
 <RowContextMenu MenuItems="@MenuItems" X="@MenuX" Y="@MenuY" OnClose="CloseMenu" />
 
 @code {
     private List<TeachersDisciplinesRelation> allItems = new();
-    private IQueryable<TeachersDisciplinesRelation> query = new List<TeachersDisciplinesRelation>().AsQueryable();
     private List<TeachersDisciplinesRelation> filtered = new();
     private Dictionary<int, string> teacherNames = new();
     private Dictionary<int, string> disciplineNames = new();
+
+    private List<ListSort<TeachersDisciplinesRelation>> Sorts => new()
+    {
+        new("Преподаватель", r => TeacherName(r.teacher)),
+        new("Дисциплина", r => DisciplineName(r.discipline)),
+    };
 
     protected override async Task OnInitializedAsync()
     {
@@ -57,7 +66,6 @@
     private void ApplyFilter()
     {
         filtered = ApplySearch(allItems).ToList();
-        query = filtered.AsQueryable();
         TotalCount = filtered.Count;
     }
 

@@ -1,0 +1,167 @@
+@namespace AcademyAgain.Components.Shared
+@typeparam TItem
+@using Microsoft.AspNetCore.Components.QuickGrid
+
+@if (Sorts is { Count: > 0 })
+{
+    <div class="dl-sort">
+        <span class="dl-sort-label">Сортировка</span>
+        @for (var i = 0; i < Sorts.Count; i++)
+        {
+            var index = i;
+            var sort = Sorts[index];
+            var active = _sortIndex == index;
+            <button type="button" class="chip @(active ? "chip-active" : "")" @onclick="() => CycleSortAsync(index)">
+                @sort.Title@(active ? (_sortDesc ? " ↓" : " ↑") : string.Empty)
+            </button>
+        }
+    </div>
+}
+
+<div class="dl-list dl-list--@View">
+    @foreach (var item in Slice)
+    {
+        <div class="dl-row @(RowCssClass?.Invoke(item) ?? string.Empty)" data-item-key="@KeySelector(item)">
+            @Row(item)
+        </div>
+    }
+    @if (Slice.Count == 0)
+    {
+        @if (EmptyContent is not null)
+        {
+            @EmptyContent
+        }
+        else
+        {
+            <EmptyState Title="@EmptyTitle" Message="@EmptyMessage" />
+        }
+    }
+</div>
+
+@if (Total > 0 || State is not null)
+{
+    <div class="paginator">
+        <span class="badge bg-secondary total-badge">Всего: @Total</span>
+        @if (State is not null)
+        {
+            <AppPaginator State="State" TotalItemCount="Total" OnChanged="NotifyAsync" OnPageSizeChanged="PageSizeChangedAsync" />
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public IEnumerable<TItem> Items { get; set; } = Enumerable.Empty<TItem>();
+
+    [Parameter, EditorRequired] public Func<TItem, string> KeySelector { get; set; } = default!;
+
+    [Parameter, EditorRequired] public RenderFragment<TItem> Row { get; set; } = default!;
+
+    [Parameter] public Func<TItem, string>? RowCssClass { get; set; }
+
+    [Parameter] public string View { get; set; } = "cards";
+
+    [Parameter] public PaginationState? State { get; set; }
+
+    [Parameter] public List<ListSort<TItem>>? Sorts { get; set; }
+
+    [Parameter] public int InitialSortIndex { get; set; } = -1;
+
+    [Parameter] public bool InitialSortDesc { get; set; }
+
+    [Parameter] public string EmptyTitle { get; set; } = "Записей нет";
+
+    [Parameter] public string? EmptyMessage { get; set; }
+
+    [Parameter] public RenderFragment? EmptyContent { get; set; }
+
+    private int? _sortIndex;
+    private bool _sortDesc;
+
+    private IEnumerable<TItem>? _cachedSource;
+    private List<TItem> _cached = new();
+
+    private List<TItem> All
+    {
+        get
+        {
+            if (!ReferenceEquals(_cachedSource, Items))
+            {
+                _cachedSource = Items;
+                _cached = Items.ToList();
+            }
+            return _cached;
+        }
+    }
+
+    private int Total => All.Count;
+
+    private List<TItem> Slice
+    {
+        get
+        {
+            IEnumerable<TItem> query = All;
+
+            if (_sortIndex is int sortIndex && Sorts is not null && sortIndex < Sorts.Count)
+            {
+                var key = Sorts[sortIndex].Key;
+                query = _sortDesc ? query.OrderByDescending(key) : query.OrderBy(key);
+            }
+
+            if (State is null)
+            {
+                return query.ToList();
+            }
+
+            var size = Math.Max(1, State.ItemsPerPage);
+            return query
+                .Skip(State.CurrentPageIndex * size)
+                .Take(size)
+                .ToList();
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        if (InitialSortIndex >= 0)
+        {
+            _sortIndex = InitialSortIndex;
+            _sortDesc = InitialSortDesc;
+        }
+    }
+
+    private async Task CycleSortAsync(int index)
+    {
+        if (_sortIndex == index)
+        {
+            if (_sortDesc)
+            {
+                _sortIndex = null;
+                _sortDesc = false;
+            }
+            else
+            {
+                _sortDesc = true;
+            }
+        }
+        else
+        {
+            _sortIndex = index;
+            _sortDesc = false;
+        }
+
+        if (State is not null)
+        {
+            await State.SetCurrentPageIndexAsync(0);
+        }
+    }
+
+    private Task NotifyAsync() => InvokeAsync(StateHasChanged);
+
+    private async Task PageSizeChangedAsync(int newSize)
+    {
+        if (State is null) return;
+        State.ItemsPerPage = newSize;
+        await State.SetCurrentPageIndexAsync(0);
+        await InvokeAsync(StateHasChanged);
+    }
+}

@@ -1,7 +1,6 @@
 @page "/groups"
 @attribute [Authorize(Policy = "StudyProcessView")]
 @rendermode InteractiveServer
-@using Microsoft.AspNetCore.Components.QuickGrid
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
@@ -36,33 +35,43 @@
     </select>
 </div>
 
-<QuickGrid Class="table context-table" Items="filteredGroups" ItemKey="g => g.group_id" Pagination="Pagination">
-    <TemplateColumn Title="Название" Sortable="true" SortBy="GridSort<Group>.ByAscending(g => GroupName(g))" Context="g">
-        <div class="row-key @RowClass(g)" data-item-key="@GetKey(g)">
-            @GroupName(g)
+<DataList TItem="Group" Items="@filteredGroups" KeySelector="GetKey" RowCssClass="RowClass"
+          State="Pagination" Sorts="@Sorts"
+          EmptyTitle="Группы не найдены"
+          EmptyMessage="Измените поисковый запрос или фильтр по направлению.">
+    <Row Context="g">
+        <div class="dl-head">
+            <div class="dl-title">@GroupName(g)</div>
         </div>
-    </TemplateColumn>
-    <TemplateColumn Title="Направление" Sortable="true" SortBy="GridSort<Group>.ByAscending(g => DirectionName(g.direction))" Context="g">
-        @if (IsStudent)
-        {
-            @DirectionName(g.direction)
-        }
-        else
-        {
-            <a class="table-link" href="@($"/directions/details?direction_id={g.direction}")">@DirectionName(g.direction)</a>
-        }
-    </TemplateColumn>
-    <TemplateColumn Title="Дни недели" Sortable="true" SortBy="GridSort<Group>.ByAscending(g => Weekdays.ToDisplay(g.weekdays))" Context="g">
-        @Weekdays.ToDisplay(g.weekdays)
-    </TemplateColumn>
-    <PropertyColumn Property="g => g.start_time" Title="Время начала" Sortable="true" />
-    <PropertyColumn Property="g => g.start_date" Title="Дата начала" Sortable="true" />
-</QuickGrid>
-
-<div class="paginator">
-    <span class="badge bg-secondary total-badge">Всего: @TotalCount</span>
-    <AppPaginator State="Pagination" OnPageSizeChanged="HandlePageSizeChanged" />
-</div>
+        <div class="dl-fields">
+            <div class="dl-field">
+                <span class="dl-label">Направление</span>
+                <span class="dl-value">
+                    @if (IsStudent)
+                    {
+                        @DirectionName(g.direction)
+                    }
+                    else
+                    {
+                        <a class="table-link" href="@($"/directions/details?direction_id={g.direction}")">@DirectionName(g.direction)</a>
+                    }
+                </span>
+            </div>
+            <div class="dl-field">
+                <span class="dl-label">Дни недели</span>
+                <span class="dl-value">@Weekdays.ToDisplay(g.weekdays)</span>
+            </div>
+            <div class="dl-field">
+                <span class="dl-label">Время начала</span>
+                <span class="dl-value">@g.start_time</span>
+            </div>
+            <div class="dl-field">
+                <span class="dl-label">Дата начала</span>
+                <span class="dl-value">@g.start_date?.ToString("dd.MM.yyyy")</span>
+            </div>
+        </div>
+    </Row>
+</DataList>
 
 <RowContextMenu MenuItems="@MenuItems" X="@MenuX" Y="@MenuY" OnClose="CloseMenu" />
 
@@ -72,6 +81,15 @@
     private IQueryable<Group> filteredGroups = new List<Group>().AsQueryable();
     private int? selectedDirection;
     private bool IsStudent;
+
+    private List<ListSort<Group>> Sorts => new()
+    {
+        new("Название", g => GroupName(g)),
+        new("Направление", g => DirectionName(g.direction)),
+        new("Дни недели", g => Weekdays.ToDisplay(g.weekdays)),
+        new("Время начала", g => g.start_time),
+        new("Дата начала", g => g.start_date),
+    };
 
     protected override async Task OnInitializedAsync()
     {

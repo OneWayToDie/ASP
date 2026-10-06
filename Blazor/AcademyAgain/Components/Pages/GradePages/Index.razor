@@ -1,7 +1,6 @@
 @page "/grades"
 @attribute [Authorize(Policy = "StudyProcessView")]
 @rendermode InteractiveServer
-@using Microsoft.AspNetCore.Components.QuickGrid
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
@@ -31,73 +30,91 @@
     <div class="alert alert-danger" role="alert">@SaveError</div>
 }
 
-<QuickGrid Class="table context-table" Items="query" ItemKey="grade => grade.student.ToString() + '_' + grade.lesson.ToString()" Pagination="Pagination">
-    <TemplateColumn Title="Студент" Sortable="true" SortBy="GridSort<Grade>.ByAscending(g => StudentName(g.student))" Context="grade">
-        <div class="row-key @RowClass(grade)" data-item-key="@GetKey(grade)">
-            <a class="table-link" href="@($"/students/details?stud_id={grade.student}")">@(StudentName(grade.student))</a>
+<DataList TItem="Grade" Items="@filtered" KeySelector="GetKey" RowCssClass="RowClass"
+          State="Pagination" Sorts="@Sorts"
+          EmptyTitle="Оценки не найдены"
+          EmptyMessage="Измените поисковый запрос или создайте оценку.">
+    <Row Context="grade">
+        <div class="dl-head">
+            <div class="dl-title">
+                <a class="table-link" href="@($"/students/details?stud_id={grade.student}")">@(StudentName(grade.student))</a>
+            </div>
         </div>
-    </TemplateColumn>
-    <TemplateColumn Title="Занятие" Sortable="true" SortBy="GridSort<Grade>.ByAscending(g => LessonName(g.lesson))" Context="grade">
-        @if (IsStudent)
-        {
-            @(LessonName(grade.lesson))
-        }
-        else
-        {
-            <a class="table-link" href="@($"/schedules/details?lesson_id={grade.lesson}")">@(LessonName(grade.lesson))</a>
-        }
-    </TemplateColumn>
-    <TemplateColumn Title="Оценка 1" Sortable="true" SortBy="GridSort<Grade>.ByAscending(g => g.grade_1)" Context="grade">
-        @if (IsStudent)
-        {
-            @(grade.grade_1?.ToString() ?? "—")
-        }
-        else
-        {
-            <select class="form-select grade-select" value="@grade.grade_1?.ToString()"
-                    @onchange="e => OnGradeChanged(grade, 1, (ChangeEventArgs)e)" aria-label="Оценка 1">
-                <option value="">—</option>
-                <option value="2">2</option>
-                <option value="3">3</option>
-                <option value="4">4</option>
-                <option value="5">5</option>
-            </select>
-        }
-    </TemplateColumn>
-    <TemplateColumn Title="Оценка 2" Sortable="true" SortBy="GridSort<Grade>.ByAscending(g => g.grade_2)" Context="grade">
-        @if (IsStudent)
-        {
-            @(grade.grade_2?.ToString() ?? "—")
-        }
-        else
-        {
-            <select class="form-select grade-select" value="@grade.grade_2?.ToString()"
-                    @onchange="e => OnGradeChanged(grade, 2, (ChangeEventArgs)e)" aria-label="Оценка 2">
-                <option value="">—</option>
-                <option value="2">2</option>
-                <option value="3">3</option>
-                <option value="4">4</option>
-                <option value="5">5</option>
-            </select>
-        }
-    </TemplateColumn>
-</QuickGrid>
-
-<div class="paginator">
-    <span class="badge bg-secondary total-badge">Всего: @TotalCount</span>
-    <AppPaginator State="Pagination" OnPageSizeChanged="HandlePageSizeChanged" />
-</div>
+        <div class="dl-fields">
+            <div class="dl-field">
+                <span class="dl-label">Занятие</span>
+                <span class="dl-value">
+                    @if (IsStudent)
+                    {
+                        @(LessonName(grade.lesson))
+                    }
+                    else
+                    {
+                        <a class="table-link" href="@($"/schedules/details?lesson_id={grade.lesson}")">@(LessonName(grade.lesson))</a>
+                    }
+                </span>
+            </div>
+            <div class="dl-field">
+                <span class="dl-label">Оценка 1</span>
+                <span class="dl-value">
+                    @if (IsStudent)
+                    {
+                        @(grade.grade_1?.ToString() ?? "—")
+                    }
+                    else
+                    {
+                        <select class="form-select grade-select" value="@grade.grade_1?.ToString()"
+                                @onchange="e => OnGradeChanged(grade, 1, (ChangeEventArgs)e)" aria-label="Оценка 1">
+                            <option value="">—</option>
+                            <option value="2">2</option>
+                            <option value="3">3</option>
+                            <option value="4">4</option>
+                            <option value="5">5</option>
+                        </select>
+                    }
+                </span>
+            </div>
+            <div class="dl-field">
+                <span class="dl-label">Оценка 2</span>
+                <span class="dl-value">
+                    @if (IsStudent)
+                    {
+                        @(grade.grade_2?.ToString() ?? "—")
+                    }
+                    else
+                    {
+                        <select class="form-select grade-select" value="@grade.grade_2?.ToString()"
+                                @onchange="e => OnGradeChanged(grade, 2, (ChangeEventArgs)e)" aria-label="Оценка 2">
+                            <option value="">—</option>
+                            <option value="2">2</option>
+                            <option value="3">3</option>
+                            <option value="4">4</option>
+                            <option value="5">5</option>
+                        </select>
+                    }
+                </span>
+            </div>
+        </div>
+    </Row>
+</DataList>
 
 <RowContextMenu MenuItems="@MenuItems" X="@MenuX" Y="@MenuY" OnClose="CloseMenu" />
 
 @code {
     private List<Grade> allItems = new();
-    private IQueryable<Grade> query = new List<Grade>().AsQueryable();
     private List<Grade> filtered = new();
     private Dictionary<int, string> students = new();
     private Dictionary<long, string> lessonNames = new();
     private string? SaveError;
     private bool IsStudent;
+
+    private List<ListSort<Grade>> Sorts => new()
+    {
+        new("Студент", g => StudentName(g.student)),
+        new("Занятие", g => LessonName(g.lesson)),
+        new("Оценка 1", g => g.grade_1),
+        new("Оценка 2", g => g.grade_2),
+    };
 
     private async Task OnGradeChanged(Grade grade, int column, ChangeEventArgs e)
     {
@@ -181,7 +198,6 @@
     private void ApplyFilter()
     {
         filtered = ApplySearch(allItems).ToList();
-        query = filtered.AsQueryable();
         TotalCount = filtered.Count;
     }
 

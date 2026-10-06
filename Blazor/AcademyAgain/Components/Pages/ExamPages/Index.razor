@@ -1,7 +1,6 @@
 @page "/exams"
 @attribute [Authorize(Policy = "StudyProcessView")]
 @rendermode InteractiveServer
-@using Microsoft.AspNetCore.Components.QuickGrid
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
@@ -25,40 +24,58 @@
     </div>
 </div>
 
-<QuickGrid Class="table context-table" Items="query" ItemKey="exam => exam.student.ToString() + '_' + exam.discipline.ToString()" Pagination="Pagination">
-    <TemplateColumn Title="Студент" Sortable="true" SortBy="GridSort<Exam>.ByAscending(e => StudentName(e.student))" Context="exam">
-        <div class="row-key @RowClass(exam)" data-item-key="@GetKey(exam)">
-            <a class="table-link" href="@($"/students/details?stud_id={exam.student}")">@(StudentName(exam.student))</a>
+<DataList TItem="Exam" Items="@filtered" KeySelector="GetKey" RowCssClass="RowClass"
+          State="Pagination" Sorts="@Sorts"
+          EmptyTitle="Экзамены не найдены"
+          EmptyMessage="Измените поисковый запрос или создайте экзамен.">
+    <Row Context="exam">
+        <div class="dl-head">
+            <div class="dl-title">
+                <a class="table-link" href="@($"/students/details?stud_id={exam.student}")">@(StudentName(exam.student))</a>
+            </div>
         </div>
-    </TemplateColumn>
-    <TemplateColumn Title="Дисциплина" Sortable="true" SortBy="GridSort<Exam>.ByAscending(e => DisciplineName(e.discipline))" Context="exam">
-        @if (IsStudent)
-        {
-            @(DisciplineName(exam.discipline))
-        }
-        else
-        {
-            <a class="table-link" href="@($"/disciplines/details?discipline_id={exam.discipline}")">@(DisciplineName(exam.discipline))</a>
-        }
-    </TemplateColumn>
-    <PropertyColumn Property="exam => exam.date" Title="Дата" Format="dd.MM.yyyy" Sortable="true" />
-    <PropertyColumn Property="exam => exam.grade" Title="Оценка" Sortable="true" />
-</QuickGrid>
-
-<div class="paginator">
-    <span class="badge bg-secondary total-badge">Всего: @TotalCount</span>
-    <AppPaginator State="Pagination" OnPageSizeChanged="HandlePageSizeChanged" />
-</div>
+        <div class="dl-fields">
+            <div class="dl-field">
+                <span class="dl-label">Дисциплина</span>
+                <span class="dl-value">
+                    @if (IsStudent)
+                    {
+                        @(DisciplineName(exam.discipline))
+                    }
+                    else
+                    {
+                        <a class="table-link" href="@($"/disciplines/details?discipline_id={exam.discipline}")">@(DisciplineName(exam.discipline))</a>
+                    }
+                </span>
+            </div>
+            <div class="dl-field">
+                <span class="dl-label">Дата</span>
+                <span class="dl-value">@exam.date?.ToString("dd.MM.yyyy")</span>
+            </div>
+            <div class="dl-field">
+                <span class="dl-label">Оценка</span>
+                <span class="dl-value">@exam.grade</span>
+            </div>
+        </div>
+    </Row>
+</DataList>
 
 <RowContextMenu MenuItems="@MenuItems" X="@MenuX" Y="@MenuY" OnClose="CloseMenu" />
 
 @code {
     private List<Exam> allItems = new();
-    private IQueryable<Exam> query = new List<Exam>().AsQueryable();
     private List<Exam> filtered = new();
     private Dictionary<int, string> students = new();
     private Dictionary<int, string> disciplines = new();
     private bool IsStudent;
+
+    private List<ListSort<Exam>> Sorts => new()
+    {
+        new("Студент", e => StudentName(e.student)),
+        new("Дисциплина", e => DisciplineName(e.discipline)),
+        new("Дата", e => e.date),
+        new("Оценка", e => e.grade),
+    };
 
     protected override async Task OnInitializedAsync()
     {
@@ -89,7 +106,6 @@
     private void ApplyFilter()
     {
         filtered = ApplySearch(allItems).ToList();
-        query = filtered.AsQueryable();
         TotalCount = filtered.Count;
     }
 
