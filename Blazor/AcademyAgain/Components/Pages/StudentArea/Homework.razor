@@ -1,0 +1,216 @@
+@page "/student/homework"
+@attribute [Authorize(Roles = "student")]
+@rendermode InteractiveServer
+@using AcademyAgain.Services
+@inject HomeworkService Homeworks
+
+<PageTitle>Домашние работы — кабинет студента</PageTitle>
+
+<div class="page-header">
+    <h1>Домашние работы</h1>
+    <p class="page-subtitle">Сдайте работу: ссылка на GitHub и/или файлы. Срок сдачи информационный — после него сдать всё равно можно.</p>
+</div>
+
+@if (Message is not null)
+{
+    <div class="alert @(IsError ? "alert-danger" : "alert-success")">@Message</div>
+}
+
+@if (Rows.Count == 0)
+{
+    <div class="section-empty">Домашних заданий пока нет</div>
+}
+else
+{
+    @foreach (var row in Rows)
+    {
+        var form = Forms[row.HomeworkId];
+        var overdue = row.DueDate is DateTime due && due.Date < DateTime.Today && !row.IsMine;
+
+        <div class="card mb-3">
+            <div class="card-body">
+                <h5 class="card-title">@row.Title</h5>
+                <p class="mb-1 text-muted">@row.LessonLabel@(string.IsNullOrWhiteSpace(row.GroupLabel) ? "" : $" — {row.GroupLabel}")</p>
+                @if (!string.IsNullOrWhiteSpace(row.Description))
+                {
+                    <p>@row.Description</p>
+                }
+                <p class="mb-2">
+                    Срок сдачи: <strong>@(row.DueDate?.ToString("dd.MM.yyyy") ?? "—")</strong>
+                    @if (overdue)
+                    {
+                        <span class="text-danger ms-2">срок вышел, но сдать можно</span>
+                    }
+                </p>
+
+                @if (row.MySubmission is { } mine)
+                {
+                    <div class="alert alert-success py-2">
+                        Сдано @mine.SubmittedAt.ToString("dd.MM.yyyy HH:mm").
+                        @if (!string.IsNullOrWhiteSpace(mine.GithubUrl))
+                        {
+                            <a href="@mine.GithubUrl" target="_blank" rel="noopener noreferrer" class="ms-1">Ссылка на GitHub</a>
+                        }
+                    </div>
+                    @if (mine.Files.Count > 0)
+                    {
+                        <div class="mb-2">
+                            <label class="form-label mb-1">Файлы работы:</label>
+                            @foreach (var file in mine.Files)
+                            {
+                                <div>
+                                    <a href="@($"/homework/file/{file.FileId}")" download>@file.FileName</a>
+                                    <span class="text-muted small">(@FormatSize(file.SizeBytes))</span>
+                                </div>
+                            }
+                        </div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(mine.Comment))
+                    {
+                        <p class="mb-2"><em>Комментарий: @mine.Comment</em></p>
+                    }
+                }
+
+                <hr />
+
+                @if (form.Error is not null)
+                {
+                    <div class="alert alert-danger py-2">@form.Error</div>
+                }
+
+                <div class="mb-2">
+                    <label class="form-label" for="@($"github-{row.HomeworkId}")">Ссылка на GitHub</label>
+                    <input id="@($"github-{row.HomeworkId}")" class="form-control" maxlength="300"
+                           placeholder="https://github.com/…" @bind="form.GithubUrl" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label" for="@($"comment-{row.HomeworkId}")">Комментарий</label>
+                    <textarea id="@($"comment-{row.HomeworkId}")" class="form-control" rows="2" maxlength="1000"
+                              @bind="form.Comment"></textarea>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">Файлы</label>
+                    <InputFile OnChange="e => OnFilesSelectedAsync(row.HomeworkId, e)" multiple
+                               accept="@AcceptExtensions" />
+                    @if (form.Files.Count > 0)
+                    {
+                        <div class="mt-1">
+                            @foreach (var file in form.Files)
+                            {
+                                <div class="small">
+                                    @file.FileName <span class="text-muted">(@FormatSize(file.Content.Length))</span>
+                                    <button type="button" class="btn btn-link btn-sm p-0 ms-1"
+                                            @onclick="() => form.Files.Remove(file)">убрать</button>
+                                </div>
+                            }
+                        </div>
+                    }
+                    <div class="form-text">
+                        До @HomeworkService.MaxFilesPerSubmission файлов, не больше 20 МБ каждый:
+                        @string.Join(", ", HomeworkService.AllowedExtensions).
+                    </div>
+                </div>
+
+                <button type="button" class="btn btn-primary" disabled="@Submitting" @onclick="() => SubmitAsync(row.HomeworkId)">
+                    @(Submitting ? "Отправка…" : row.IsMine ? "Пересдать" : "Сдать работу")
+                </button>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private sealed class SubmitForm
+    {
+        public string? GithubUrl { get; set; }
+
+        public string? Comment { get; set; }
+
+        public List<HomeworkFileInput> Files { get; } = new();
+
+        public string? Error { get; set; }
+    }
+
+    private List<HomeworkRow> Rows = new();
+    private Dictionary<long, SubmitForm> Forms = new();
+    private string? Message;
+    private bool IsError;
+    private bool Submitting;
+
+    private static string AcceptExtensions
+        => string.Join(",", HomeworkService.AllowedExtensions);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        Rows = await Homeworks.ListAsync();
+        Forms = Rows.ToDictionary(r => r.HomeworkId, _ => new SubmitForm());
+    }
+
+    private async Task OnFilesSelectedAsync(long homeworkId, InputFileChangeEventArgs e)
+    {
+        var form = Forms[homeworkId];
+        form.Error = null;
+
+        var selected = e.GetMultipleFiles(HomeworkService.MaxFilesPerSubmission);
+        if (form.Files.Count + selected.Count > HomeworkService.MaxFilesPerSubmission)
+        {
+            form.Error = $"Максимум файлов в сдаче: {HomeworkService.MaxFilesPerSubmission}.";
+            return;
+        }
+
+        foreach (var file in selected)
+        {
+            if (file.Size > HomeworkService.MaxFileSizeBytes)
+            {
+                form.Error = $"Файл «{file.Name}»: больше 20 МБ.";
+                continue;
+            }
+            byte[] bytes;
+            await using (var stream = file.OpenReadStream(HomeworkService.MaxFileSizeBytes))
+            {
+                using var buffer = new MemoryStream();
+                await stream.CopyToAsync(buffer);
+                bytes = buffer.ToArray();
+            }
+            form.Files.Add(new HomeworkFileInput(file.Name, bytes));
+        }
+    }
+
+    private async Task SubmitAsync(long homeworkId)
+    {
+        Message = null;
+        var form = Forms[homeworkId];
+        form.Error = null;
+
+        Submitting = true;
+        try
+        {
+            var result = await Homeworks.SubmitAsync(
+                homeworkId, form.GithubUrl, form.Comment, form.Files);
+
+            IsError = !result.Ok;
+            Message = result.Message;
+            if (result.Ok)
+            {
+                await ReloadAsync();
+            }
+            else
+            {
+                form.Error = result.Message;
+                Message = null;
+            }
+        }
+        finally
+        {
+            Submitting = false;
+        }
+    }
+
+    private static string FormatSize(int bytes)
+        => bytes >= 1_000_000 ? $"{bytes / 1_000_000.0:0.0} МБ" : $"{Math.Max(1, bytes / 1000)} КБ";
+}

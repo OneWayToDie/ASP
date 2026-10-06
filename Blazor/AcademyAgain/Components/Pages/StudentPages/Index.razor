@@ -1,12 +1,14 @@
 @page "/students"
-@attribute [Authorize(Policy = "Teaching")]
+@attribute [Authorize(Policy = "StudyProcessView")]
 @rendermode InteractiveServer
 @using Microsoft.AspNetCore.Components.QuickGrid
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
+@using AcademyAgain.Services
 @inject IDbContextFactory<AcademyAgainContext> DbFactory
 @inject NavigationManager NavigationManager
+@inject StudyScopeService Scope
 @inherits RowMenuPage<Student>
 
 <PageTitle>Студенты</PageTitle>
@@ -16,7 +18,10 @@
     <div class="list-actions">
         <input class="form-control search-input" type="search" placeholder="Поиск…" value="@SearchText" @oninput="OnSearchInput" />
         <ExportMenu RowBuilder="BuildRows" FileName="students" />
-        <a class="btn btn-primary" href="students/create">Создать</a>
+        @if (!IsStudent)
+        {
+            <a class="btn btn-primary" href="students/create">Создать</a>
+        }
     </div>
 </div>
 
@@ -36,6 +41,12 @@
         {
             <option value="@grp.group_id">@grp.group_name</option>
         }
+    </select>
+    <label class="form-label mb-0">Карточка</label>
+    <select class="form-select" value="@selectedSelf" @onchange="OnSelfChanged">
+        <option value="">Все</option>
+        <option value="1">Заполнена студентом</option>
+        <option value="0">Заполнена академией</option>
     </select>
 </div>
 
@@ -62,6 +73,16 @@
         @GroupDirectionName(s.group)
     </TemplateColumn>
     <PropertyColumn Property="s => s.birth_date" Title="Дата рождения" Sortable="true" />
+    <TemplateColumn Title="Карточка" Sortable="true" SortBy="GridSort<Student>.ByAscending(s => s.filled_by_self ? 1 : 0)" Context="s">
+        @if (s.filled_by_self)
+        {
+            <span class="badge text-bg-info" title="Карточку заполнил сам студент">студент</span>
+        }
+        else
+        {
+            <span class="badge text-bg-secondary" title="Карточку создала академия">академия</span>
+        }
+    </TemplateColumn>
 </QuickGrid>
 
 <div class="paginator">
@@ -79,6 +100,8 @@
 
     private int? selectedDirection;
     private int? selectedGroup;
+    private int? selectedSelf;
+    private bool IsStudent;
 
     private List<Group> availableGroups
         => allGroups
@@ -91,6 +114,21 @@
         directions = await context.Directions.ToListAsync();
         allGroups = await context.Groups.ToListAsync();
         allStudents = await context.Students.ToListAsync();
+
+        IsStudent = await Scope.IsStudentAsync();
+        if (IsStudent)
+        {
+            // Серверное зажатие: студент видит только одногруппников;
+            // без карточки (и без группы) список пуст.
+            var scope = await Scope.GetAsync();
+            allStudents = scope?.GroupId is int groupId
+                ? allStudents.Where(s => s.group == groupId).ToList()
+                : new List<Student>();
+            allGroups = scope?.GroupId is int ownGroup
+                ? allGroups.Where(g => g.group_id == ownGroup).ToList()
+                : new List<Group>();
+        }
+
         ApplyFilter();
     }
 
@@ -104,6 +142,12 @@
     private void OnGroupChanged(ChangeEventArgs e)
     {
         selectedGroup = int.TryParse(e.Value?.ToString(), out var value) ? value : null;
+        ApplyFilter();
+    }
+
+    private void OnSelfChanged(ChangeEventArgs e)
+    {
+        selectedSelf = int.TryParse(e.Value?.ToString(), out var value) ? value : null;
         ApplyFilter();
     }
 
@@ -129,6 +173,11 @@
                 .Select(g => g.group_id)
                 .ToHashSet();
             query = query.Where(s => s.group is int g && groupIds.Contains(g));
+        }
+
+        if (selectedSelf is int self)
+        {
+            query = query.Where(s => s.filled_by_self == (self == 1));
         }
 
         filteredStudents = query.OrderBy(s => s.last_name).ThenBy(s => s.first_name).AsQueryable();

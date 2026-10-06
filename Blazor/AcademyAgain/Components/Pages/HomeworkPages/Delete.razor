@@ -1,0 +1,77 @@
+@page "/homework/delete"
+@attribute [Authorize(Policy = "Teaching")]
+@rendermode InteractiveServer
+@using AcademyAgain.Services
+@inject HomeworkService Homeworks
+@inject NavigationManager NavigationManager
+
+<PageTitle>Удаление задания</PageTitle>
+
+<h1>Удаление задания</h1>
+
+<p class="text-danger">Вы уверены, что хотите удалить это задание? Сданные работы останутся у преподавателя.</p>
+<div>
+    <hr />
+    @if (Draft is null)
+    {
+        <p><em>Загрузка...</em></p>
+    }
+    else
+    {
+        @if (Message is not null)
+        {
+            <div class="alert @(IsError ? "alert-danger" : "alert-success")">@Message</div>
+        }
+        <dl class="row">
+            <dt class="col-sm-2">Название</dt>
+            <dd class="col-sm-10">@Draft.Title</dd>
+            <dt class="col-sm-2">Описание</dt>
+            <dd class="col-sm-10">@(string.IsNullOrWhiteSpace(Draft.Description) ? "—" : Draft.Description)</dd>
+            <dt class="col-sm-2">Срок сдачи</dt>
+            <dd class="col-sm-10">@(Draft.DueDate?.ToString("dd.MM.yyyy") ?? "—")</dd>
+        </dl>
+        <button type="button" class="btn btn-danger" disabled="@Deleting" @onclick="DeleteAsync">
+            @(Deleting ? "Удаление…" : "Удалить")
+        </button>
+        <span class="ms-2"><a href="/homework">Назад к списку</a></span>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    private long homework_id { get; set; }
+
+    private HomeworkDraft? Draft;
+    private string? Message;
+    private bool IsError;
+    private bool Deleting;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Draft = await Homeworks.GetDraftAsync(homework_id);
+        if (Draft is null)
+        {
+            NavigationManager.NavigateTo("notfound");
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        Message = null;
+        Deleting = true;
+        try
+        {
+            var result = await Homeworks.DeleteAsync(homework_id);
+            IsError = !result.Ok;
+            Message = result.Message;
+            if (result.Ok)
+            {
+                NavigationManager.NavigateTo("/homework");
+            }
+        }
+        finally
+        {
+            Deleting = false;
+        }
+    }
+}

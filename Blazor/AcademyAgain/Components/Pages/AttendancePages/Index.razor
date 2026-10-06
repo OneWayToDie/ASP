@@ -1,12 +1,14 @@
 @page "/attendances"
-@attribute [Authorize(Policy = "Teaching")]
+@attribute [Authorize(Policy = "StudyProcessView")]
 @rendermode InteractiveServer
 @using Microsoft.AspNetCore.Components.QuickGrid
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
+@using AcademyAgain.Services
 @inject IDbContextFactory<AcademyAgainContext> DbFactory
 @inject NavigationManager NavigationManager
+@inject StudyScopeService Scope
 @inherits RowMenuPage<Attendance>
 
 <PageTitle>Посещаемость</PageTitle>
@@ -16,8 +18,11 @@
     <div class="list-actions">
         <input class="form-control search-input" type="search" placeholder="Поиск…" value="@SearchText" @oninput="OnSearchInput" />
         <ExportMenu RowBuilder="BuildRows" FileName="attendances" />
-        <a class="btn btn-outline-secondary" href="attendances/bulk">Массово</a>
-        <a class="btn btn-primary" href="attendances/create">Создать</a>
+        @if (!IsStudent)
+        {
+            <a class="btn btn-outline-secondary" href="attendances/bulk">Массово</a>
+            <a class="btn btn-primary" href="attendances/create">Создать</a>
+        }
     </div>
 </div>
 
@@ -28,7 +33,14 @@
         </div>
     </TemplateColumn>
     <TemplateColumn Title="Занятие" Sortable="true" SortBy="GridSort<Attendance>.ByAscending(a => LessonName(a.lesson))" Context="att">
-        <a class="table-link" href="@($"/schedules/details?lesson_id={att.lesson}")">@(LessonName(att.lesson))</a>
+        @if (IsStudent)
+        {
+            @(LessonName(att.lesson))
+        }
+        else
+        {
+            <a class="table-link" href="@($"/schedules/details?lesson_id={att.lesson}")">@(LessonName(att.lesson))</a>
+        }
     </TemplateColumn>
     <TemplateColumn Title="Присутствовал" Sortable="true" SortBy="GridSort<Attendance>.ByAscending(a => a.present)" Context="att">
         @(att.present ? "Да" : "Нет")
@@ -48,6 +60,7 @@
     private List<Attendance> filtered = new();
     private Dictionary<int, string> students = new();
     private Dictionary<long, string> lessonNames = new();
+    private bool IsStudent;
 
     protected override async Task OnInitializedAsync()
     {
@@ -59,7 +72,23 @@
                     ? $"{s.last_name} {s.first_name} {s.middle_name}"
                     : $"{s.last_name} {s.first_name}");
         await BuildLessonNamesAsync(context);
-        allItems = await context.Attendance.ToListAsync();
+
+        IsStudent = await Scope.IsStudentAsync();
+        var scope = IsStudent ? await Scope.GetAsync() : null;
+        if (IsStudent)
+        {
+            // Только записи студентов своей группы; без группы — пусто.
+            allItems = scope?.GroupId is int groupId
+                ? await context.Attendance
+                    .Where(a => context.Students.Any(s => s.stud_id == a.student && s.group == groupId))
+                    .ToListAsync()
+                : new List<Attendance>();
+        }
+        else
+        {
+            allItems = await context.Attendance.ToListAsync();
+        }
+
         ApplyFilter();
     }
 

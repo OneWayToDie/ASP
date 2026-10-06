@@ -1,4 +1,5 @@
 using System.Net;
+using AcademyAgain.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -172,53 +173,306 @@ namespace AcademyAgain.Tests
 			Assert.Equal(HttpStatusCode.Forbidden, code);
 		}
 
+        [Theory]
+        [InlineData("/schedules")]
+        [InlineData("/schedules/create")]
+        [InlineData("/grades")]
+        public async Task Преподаватель_управляет_занятиями(string path)
+        {
+            await db.ResetAsync();
+            using var factory = new AcademyFactory();
+
+            var (code, _) = await GetAsync(factory, "teacher1", path);
+
+            Assert.Equal(HttpStatusCode.OK, code);
+        }
+
+        /// <summary>
+        /// Часть Б: окна учебного процесса открыты студенту в режиме
+        /// просмотра. student1 без карточки — пустое состояние, но страница
+        /// отдаётся, а не падает 403.
+        /// </summary>
+        [Theory]
+        [InlineData("/students")]
+        [InlineData("/groups")]
+        [InlineData("/attendances")]
+        [InlineData("/grades")]
+        [InlineData("/exams")]
+        [InlineData("/journal")]
+        [InlineData("/session/vedomost")]
+        public async Task Студент_открывает_окна_учебного_процесса(string path)
+        {
+            await db.ResetAsync();
+            using var factory = new AcademyFactory();
+
+            var (code, _) = await GetAsync(factory, "student1", path);
+
+            Assert.Equal(HttpStatusCode.OK, code);
+        }
+
+        /// <summary>
+        /// Запись остаётся у Teaching-ролей: кнопки «Создать»/«Массово»
+        /// скрыты, но и прямой запрос страницы записи студенту не отдаётся.
+        /// </summary>
+        [Theory]
+        [InlineData("/students/create")]
+        [InlineData("/groups/edit")]
+        [InlineData("/grades/create")]
+        [InlineData("/grades/edit")]
+        [InlineData("/attendances/bulk")]
+        [InlineData("/exams/delete")]
+        [InlineData("/schedules")]
+        public async Task Студент_не_пишет_в_учебном_процессе(string path)
+        {
+            await db.ResetAsync();
+            using var factory = new AcademyFactory();
+
+            var (code, _) = await GetAsync(factory, "student1", path);
+
+            Assert.Equal(HttpStatusCode.Forbidden, code);
+        }
+
+        /// <summary>
+        /// Смена политики Teaching -> StudyProcessView не закрыла окна
+        /// преподавателю и админу.
+        /// </summary>
+        [Theory]
+        [InlineData("/students")]
+        [InlineData("/groups")]
+        [InlineData("/attendances")]
+        [InlineData("/exams")]
+        [InlineData("/journal")]
+        [InlineData("/session/vedomost")]
+        public async Task Преподаватель_открывает_окна_учебного_процесса(string path)
+        {
+            await db.ResetAsync();
+            using var factory = new AcademyFactory();
+
+            var (code, _) = await GetAsync(factory, "teacher1", path);
+
+            Assert.Equal(HttpStatusCode.OK, code);
+        }
+
+        /// <summary>
+        /// Серверное зажатие на группу: студент видит только свою группу —
+        /// ни списка студентов, ни списка групп, ни выбора группы в журнале.
+        /// Подмена query извне не поможет: фильтр применяется на сервере.
+        /// </summary>
+        [Fact]
+        public async Task Студент_видит_только_свою_группу()
+        {
+            await db.ResetAsync();
+            var seed = await SeedScopeAsync();
+
+            using var factory = new AcademyFactory();
+            using var client = factory.ClientFor("student1");
+
+            // Кириллица в отданном HTML кодируется сущностями (&#x41F;...),
+            // поэтому тело декодируется до проверок на вхождение.
+            var studentsHtml = WebUtility.HtmlDecode(await client.GetStringAsync("/students"));
+            Assert.Contains(seed.OwnStudentName, studentsHtml);
+            Assert.DoesNotContain(seed.ForeignStudentName, studentsHtml);
+            Assert.Contains(seed.OwnGroupLabel, studentsHtml);
+            Assert.DoesNotContain(seed.ForeignGroupLabel, studentsHtml);
+
+            var groupsHtml = WebUtility.HtmlDecode(await client.GetStringAsync("/groups"));
+            Assert.Contains(seed.OwnGroupLabel, groupsHtml);
+            Assert.DoesNotContain(seed.ForeignGroupLabel, groupsHtml);
+
+            var journalHtml = WebUtility.HtmlDecode(await client.GetStringAsync("/journal"));
+            Assert.DoesNotContain(seed.ForeignGroupLabel, journalHtml);
+        }
+
+        /// <summary>
+        /// Прямые ссылки зажаты: свой профиль и своя группа открываются,
+        /// чужие уводят на notfound — не отдают 403 (роль проходит) и не
+        /// показывают чужие данные.
+        /// </summary>
+        [Fact]
+        public async Task Прямые_ссылки_зажаты_на_группу()
+        {
+            await db.ResetAsync();
+            var seed = await SeedScopeAsync();
+
+            using var factory = new AcademyFactory();
+            using var client = factory.ClientFor("student1");
+
+            var ownProfile = await client.GetAsync($"/students/details?stud_id={seed.OwnStudentId}");
+            Assert.Equal(HttpStatusCode.OK, ownProfile.StatusCode);
+
+            using var foreignProfile = await client.GetAsync($"/students/details?stud_id={seed.ForeignStudentId}");
+            Assert.Equal(HttpStatusCode.Found, foreignProfile.StatusCode);
+            Assert.EndsWith("notfound", foreignProfile.Headers.Location?.ToString());
+
+            var ownGroup = await client.GetAsync($"/groups/details?group_id={seed.OwnGroupId}");
+            Assert.Equal(HttpStatusCode.OK, ownGroup.StatusCode);
+
+            using var foreignGroup = await client.GetAsync($"/groups/details?group_id={seed.ForeignGroupId}");
+            Assert.Equal(HttpStatusCode.Found, foreignGroup.StatusCode);
+            Assert.EndsWith("notfound", foreignGroup.Headers.Location?.ToString());
+        }
+
+        /// <summary>
+        /// Два студента в разных группах: student1 привязан к своей.
+        /// Названия групп берутся разные и не вложенные в друг друга,
+        /// иначе проверка «чужого не видно» ложилась бы на подстроку.
+        /// </summary>
+        private async Task<ScopeSeed> SeedScopeAsync()
+        {
+            await using var context = db.NewContext();
+
+            static string Label(Group g)
+                => string.IsNullOrWhiteSpace(g.group_name) ? $"№{g.group_id}" : g.group_name;
+
+            var labels = (await context.Groups.AsNoTracking()
+                    .OrderBy(g => g.group_id)
+                    .Take(30)
+                    .ToListAsync())
+                .Select(g => (Group: g, Label: Label(g)))
+                .GroupBy(x => x.Label)
+                .Select(g => g.First())
+                .ToList();
+
+            var pair = labels
+                .SelectMany(own => labels
+                    .Where(foreign => foreign.Group.group_id != own.Group.group_id
+                        && !own.Label.Contains(foreign.Label)
+                        && !foreign.Label.Contains(own.Label))
+                    .Select(foreign => (Own: own, Foreign: foreign)))
+                .FirstOrDefault();
+
+            Assert.True(pair.Own.Group is not null, "В справочнике групп нет двух подходящих названий.");
+
+            const string ownStudentName = "Своегруппников";
+            const string foreignStudentName = "Чужоявленов";
+
+            var ownStudent = new Student
+            {
+                last_name = ownStudentName,
+                first_name = "Студент",
+                middle_name = "Тестовый",
+                birth_date = new DateTime(2000, 1, 1),
+                group = pair.Own.Group.group_id,
+                filled_by_self = true,
+                is_deleted = false
+            };
+            var foreignStudent = new Student
+            {
+                last_name = foreignStudentName,
+                first_name = "Студент",
+                middle_name = "Чужой",
+                birth_date = new DateTime(2000, 2, 2),
+                group = pair.Foreign.Group.group_id,
+                filled_by_self = false,
+                is_deleted = false
+            };
+            context.Students.AddRange(ownStudent, foreignStudent);
+            await context.SaveChangesAsync();
+
+            var user = await context.Users.SingleAsync(u => u.username == "student1");
+            user.linked_id = ownStudent.stud_id;
+            await context.SaveChangesAsync();
+
+            return new ScopeSeed(
+                ownStudent.stud_id, foreignStudent.stud_id,
+                pair.Own.Group.group_id, pair.Foreign.Group.group_id,
+                pair.Own.Label, pair.Foreign.Label,
+                ownStudentName, foreignStudentName);
+        }
+
+        private sealed record ScopeSeed(
+            int OwnStudentId, int ForeignStudentId,
+            int OwnGroupId, int ForeignGroupId,
+            string OwnGroupLabel, string ForeignGroupLabel,
+            string OwnStudentName, string ForeignStudentName);
+
+
+		/// <summary>
+		/// Корень: общая лендинг-страница для всех ролей. Ни одна роль
+		/// не должна уходить с "/" в свой кабинет — раньше Home.razor
+		/// делал это по role_id, и «Панель» вела в кабинет.
+		/// </summary>
 		[Theory]
-		[InlineData("/schedules")]
-		[InlineData("/schedules/create")]
-		[InlineData("/grades")]
-		public async Task Преподаватель_управляет_занятиями(string path)
-		{
-			await db.ResetAsync();
-			using var factory = new AcademyFactory();
-
-			var (code, _) = await GetAsync(factory, "teacher1", path);
-
-			Assert.Equal(HttpStatusCode.OK, code);
-		}
-
-		/// <summary>Кабинет роли: вход ведёт на свой экран, а не на общий /.</summary>
-		[Theory]
-		[InlineData("employer1", "/employer")]
-		[InlineData("accountant1", "/accountant")]
-		[InlineData("aspirant1", "/aspirant")]
-		[InlineData("student1", "/student")]
-		[InlineData("teacher1", "/teacher")]
-		[InlineData("engineer1", "/engineer")]
-		[InlineData("marketing1", "/marketing")]
-		[InlineData("tutor1", "/tutor")]
-		public async Task Вход_ведёт_на_свой_кабинет(string username, string expected)
+		[InlineData("employer1")]
+		[InlineData("accountant1")]
+		[InlineData("aspirant1")]
+		[InlineData("student1")]
+		[InlineData("teacher1")]
+		[InlineData("engineer1")]
+		[InlineData("marketing1")]
+		[InlineData("tutor1")]
+		[InlineData("admin")]
+		[InlineData("moderator1")]
+		public async Task Корень_показывает_лендинг_всем_ролям(string username)
 		{
 			await db.ResetAsync();
 			using var factory = new AcademyFactory();
 
 			var (code, location) = await GetAsync(factory, username, "/");
 
-			// Роль 6 не должна видеть внутренний дашборд на /: её уводит
-			// на свой кабинет, иначе соискатель получил бы чужую сводку.
-			Assert.Equal(HttpStatusCode.Found, code);
-			Assert.EndsWith(expected, location);
+			Assert.Equal(HttpStatusCode.OK, code);
+			Assert.Null(location);
 		}
 
+		/// <summary>
+		/// Контент корня — лендинг, а не дашборд и не кабинет:
+		/// заголовок дашборда раньше жил именно на "/".
+		/// </summary>
 		[Fact]
-		public async Task Админ_остаётся_на_внутреннем_дашборде()
+		public async Task Корень_показывает_лендинг_а_не_дашборд()
 		{
 			await db.ResetAsync();
 			using var factory = new AcademyFactory();
 
-			var (code, location) = await GetAsync(factory, "admin", "/");
+			using var client = factory.ClientFor("student1");
+			var html = WebUtility.HtmlDecode(await client.GetStringAsync("/"));
+
+			Assert.Contains("Учитесь у преподавателей", html);
+			Assert.DoesNotContain("Панель управления", html);
+		}
+
+		/// <summary>Дашборд переехал на /dashboard: его открывает только ManageData.</summary>
+		[Theory]
+		[InlineData("admin")]
+		[InlineData("moderator1")]
+		public async Task Дашборд_открывается_admin_и_moderator(string username)
+		{
+			await db.ResetAsync();
+			using var factory = new AcademyFactory();
+
+			var (code, _) = await GetAsync(factory, username, "/dashboard");
 
 			Assert.Equal(HttpStatusCode.OK, code);
-			Assert.Null(location);
+		}
+
+		/// <summary>Дашборд — внутренний экран admin/moderator, остальным 403.</summary>
+		[Theory]
+		[InlineData("student1")]
+		[InlineData("teacher1")]
+		[InlineData("accountant1")]
+		[InlineData("employer1")]
+		[InlineData("support1")]
+		public async Task Дашборд_закрыт_для_чужих_ролей(string username)
+		{
+			await db.ResetAsync();
+			using var factory = new AcademyFactory();
+
+			var (code, _) = await GetAsync(factory, username, "/dashboard");
+
+			Assert.Equal(HttpStatusCode.Forbidden, code);
+		}
+
+		/// <summary>Дашборд анониму недоступен, как и любая защищённая страница.</summary>
+		[Fact]
+		public async Task Аноним_уходит_с_дашборда_на_вход()
+		{
+			await db.ResetAsync();
+			using var factory = new AcademyFactory();
+
+			var (code, location) = await GetAsync(factory, null, "/dashboard");
+
+			Assert.Equal(HttpStatusCode.Found, code);
+			Assert.Equal("/login", location);
 		}
 
 		/// <summary>

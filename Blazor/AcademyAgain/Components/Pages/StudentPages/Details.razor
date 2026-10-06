@@ -1,10 +1,12 @@
 @page "/students/details"
-@attribute [Authorize(Policy = "Teaching")]
+@attribute [Authorize(Policy = "StudyProcessView")]
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
+@using AcademyAgain.Services
 @inject IDbContextFactory<AcademyAgainContext> DbFactory
 @inject NavigationManager NavigationManager
+@inject StudyScopeService Scope
 
 <PageTitle>Профиль: @(student?.last_name) @(student?.first_name)</PageTitle>
 
@@ -197,7 +199,10 @@ else
             </div>
 
             <div class="profile-actions">
-                <a class="btn btn-primary" href="@($"students/edit?stud_id={student.stud_id}")">Изменить</a>
+                @if (!IsStudent)
+                {
+                    <a class="btn btn-primary" href="@($"students/edit?stud_id={student.stud_id}")">Изменить</a>
+                }
                 <a class="btn btn-outline-secondary" href="@($"students")">Назад к списку</a>
             </div>
         </div>
@@ -216,6 +221,7 @@ else
     private sealed record ExamRow(string Discipline, string Date, int? Grade);
 
     private Student? student;
+    private bool IsStudent;
     private string? photoSrc;
     private string FullName = "—";
     private string GroupName = "—";
@@ -241,6 +247,14 @@ else
         student = await context.Students.FirstOrDefaultAsync(m => m.stud_id == stud_id);
 
         if (student is null)
+        {
+            NavigationManager.NavigateTo("notfound");
+            return;
+        }
+
+        // Студенту виден только свой профиль и профили одногруппников.
+        IsStudent = await Scope.IsStudentAsync();
+        if (IsStudent && !await Scope.CanViewStudentAsync(student.stud_id))
         {
             NavigationManager.NavigateTo("notfound");
             return;

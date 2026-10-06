@@ -15,18 +15,28 @@
 <div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
     <nav class="nav flex-column">
         <div class="nav-item px-3">
-            <NavLink class="nav-link" href="@PanelLink" Match="NavLinkMatch.All">
+            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
                 <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7.5 8 2.5l6 5V14a1 1 0 0 1-1 1H9v-4H7v4H3a1 1 0 0 1-1-1Z"/></svg>
-                <span class="nav-label">@(IsAuthenticated ? "Панель" : "Главная")</span>
+                <span class="nav-label">Главная</span>
             </NavLink>
         </div>
 
-        @if (IsStudent || IsTeacher)
+        @if (HasCabinet)
         {
             <div class="nav-item px-3">
-                <NavLink class="nav-link" href="@(IsStudent ? "student" : "teacher")">
+                <NavLink class="nav-link" href="@CabinetLink">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 1.5 5 8 8l6.5-3Z"/><path d="M3.5 6.8V11c0 .8 2 1.8 4.5 1.8s4.5-1 4.5-1.8V6.8"/></svg>
                     <span class="nav-label">Мой кабинет</span>
+                </NavLink>
+            </div>
+        }
+
+        @if (IsStudent)
+        {
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="student/card">
+                    <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="1.5"/><circle cx="5.5" cy="7.5" r="1.5"/><path d="M3 11.5c.3-1.5 1.4-2.3 2.5-2.3s2.2.8 2.5 2.3M10 6.5h3M10 9h3"/></svg>
+                    <span class="nav-label">Моя карточка</span>
                 </NavLink>
             </div>
         }
@@ -130,6 +140,10 @@
                 <NavLink class="group-btn" href="session/vedomost">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11.5" rx="1.5"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/><path d="m5.5 10 1.5 1.5 3-3.5"/></svg>
                     <span class="nav-label">Ведомость сессии</span>
+                </NavLink>
+                <NavLink class="group-btn" href="@(IsStudent ? "student/homework" : "homework")">
+                    <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5h8a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z"/><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"/></svg>
+                    <span class="nav-label">Домашние работы</span>
                 </NavLink>
                 @if (IsStudent)
                 {
@@ -432,30 +446,20 @@
     private bool IsTeacherLoad;
     private bool IsStudent;
     private bool IsTeacher;
-    private bool IsEngineer;
-    private bool IsSupport;
     private bool IsAccountant;
-    private bool IsEmployer;
-    private bool IsMarketing;
-    private bool IsTutor;
 
-    private string PanelLink => IsCandidate
-        ? "candidate"
-        : IsTeacherCandidate
-            ? "aspirant"
-            : IsEngineer
-                ? "engineer"
-                : IsSupport
-                    ? "support"
-                    : IsAccountant
-                        ? "accountant"
-                        : IsEmployer
-                            ? "employer"
-                            : IsMarketing
-                                ? "marketing"
-                                : IsTutor
-                                    ? "tutor"
-                                    : "";
+    private bool HasCabinet =>
+        IsManageData || IsStudent || IsTeacher || IsAccountant ||
+        IsCandidate || IsTeacherCandidate;
+
+    private string CabinetLink =>
+        IsManageData ? "dashboard"
+        : IsStudent ? "student"
+        : IsTeacher ? "teacher"
+        : IsAccountant ? "accountant"
+        : IsCandidate ? "candidate"
+        : IsTeacherCandidate ? "aspirant"
+        : "";
 
     protected override async Task OnInitializedAsync()
     {
@@ -472,12 +476,7 @@
             || authState.User.IsInRole("employer");
         IsStudent = authState.User.IsInRole("student");
         IsTeacher = authState.User.IsInRole("teacher");
-        IsEngineer = authState.User.IsInRole("engineer");
-        IsSupport = authState.User.IsInRole("support");
         IsAccountant = authState.User.IsInRole("accountant");
-        IsEmployer = authState.User.IsInRole("employer");
-        IsMarketing = authState.User.IsInRole("marketing");
-        IsTutor = authState.User.IsInRole("tutor");
     }
 
     private static string RoleText(string? role) => role switch

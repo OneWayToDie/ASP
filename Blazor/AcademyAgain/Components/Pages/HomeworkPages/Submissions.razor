@@ -1,0 +1,102 @@
+@page "/homework/submissions"
+@attribute [Authorize(Policy = "Teaching")]
+@rendermode InteractiveServer
+@using AcademyAgain.Services
+@inject HomeworkService Homeworks
+@inject NavigationManager NavigationManager
+
+<PageTitle>Сдачи задания</PageTitle>
+
+<div class="page-header">
+    <h1>Сдачи задания</h1>
+    @if (Rows is not null)
+    {
+        <p class="page-subtitle">
+            @Rows.Count сдач. Оценки не выставляются — только просмотр и скачивание работ.
+        </p>
+    }
+</div>
+
+@if (Rows is null)
+{
+    <div class="section-empty">Задание не найдено</div>
+}
+else if (Rows.Count == 0)
+{
+    <div class="section-empty">Сдач пока нет</div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table context-table">
+            <thead>
+                <tr>
+                    <th>Студент</th>
+                    <th>Сдано</th>
+                    <th>Ссылка</th>
+                    <th>Комментарий</th>
+                    <th>Файлы</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Rows)
+                {
+                    <tr>
+                        <td>@row.StudentName</td>
+                        <td>@row.SubmittedAt.ToString("dd.MM.yyyy HH:mm")</td>
+                        <td>
+                            @if (!string.IsNullOrWhiteSpace(row.GithubUrl))
+                            {
+                                <a href="@row.GithubUrl" target="_blank" rel="noopener noreferrer">@row.GithubUrl</a>
+                            }
+                            else
+                            {
+                                <span class="text-muted">—</span>
+                            }
+                        </td>
+                        <td>@(string.IsNullOrWhiteSpace(row.Comment) ? "—" : row.Comment)</td>
+                        <td>
+                            @if (row.Files.Count == 0)
+                            {
+                                <span class="text-muted">—</span>
+                            }
+                            else
+                            {
+                                @foreach (var file in row.Files)
+                                {
+                                    <div>
+                                        <a href="@($"/homework/file/{file.FileId}")" download>@file.FileName</a>
+                                        <span class="text-muted small">(@FormatSize(file.SizeBytes))</span>
+                                    </div>
+                                }
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<div>
+    <a href="/homework">Назад к списку</a>
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    private long homework_id { get; set; }
+
+    private List<HomeworkSubmissionRow>? Rows;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Rows = await Homeworks.SubmissionsAsync(homework_id);
+        if (Rows is null)
+        {
+            NavigationManager.NavigateTo("notfound");
+        }
+    }
+
+    private static string FormatSize(int bytes)
+        => bytes >= 1_000_000 ? $"{bytes / 1_000_000.0:0.0} МБ" : $"{Math.Max(1, bytes / 1000)} КБ";
+}

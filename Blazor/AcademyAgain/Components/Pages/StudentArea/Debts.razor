@@ -18,7 +18,8 @@
 @if (LinkedStudent is null)
 {
     <div class="alert alert-warning">
-        К вашему аккаунту не привязана карточка студента. Обратитесь к администратору.
+        К вашему аккаунту не привязана карточка студента.
+        <a href="student/card">Заполнить мою карточку</a>.
     </div>
 }
 else if (ProgramItems.Count == 0)

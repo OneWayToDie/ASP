@@ -35,6 +35,11 @@ namespace AcademyAgain.Models
 
 		public int? group { get; set; }
 
+		/// <summary>Карточку заполнил сам студент, а не администратор.</summary>
+		[Required]
+		[Column(TypeName = "BIT")]
+		public bool filled_by_self { get; set; }
+
 		[Required]
 		[Column(TypeName = "BIT")]
 		public bool is_deleted { get; set; }

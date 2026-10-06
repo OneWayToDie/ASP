@@ -1,0 +1,104 @@
+@page "/homework/edit"
+@attribute [Authorize(Policy = "Teaching")]
+@rendermode InteractiveServer
+@using AcademyAgain.Services
+@inject HomeworkService Homeworks
+@inject NavigationManager NavigationManager
+
+<PageTitle>Редактирование задания</PageTitle>
+
+<h1>Редактирование задания</h1>
+
+<hr />
+<div class="row">
+    <div class="col-md-6">
+        @if (Draft is null)
+        {
+            <p><em>Загрузка...</em></p>
+        }
+        else
+        {
+            @if (Message is not null)
+            {
+                <div class="alert @(IsError ? "alert-danger" : "alert-success")">@Message</div>
+            }
+
+            <div class="mb-3">
+                <label for="lesson" class="form-label">Занятие:</label>
+                <select id="lesson" class="form-select" @bind="Draft.LessonId">
+                    <option value="0">— выберите занятие —</option>
+                    @foreach (var option in Lessons)
+                    {
+                        <option value="@option.LessonId">@option.Label</option>
+                    }
+                </select>
+            </div>
+            <div class="mb-3">
+                <label for="title" class="form-label">Название:</label>
+                <input id="title" class="form-control" maxlength="200" @bind="Draft.Title" />
+            </div>
+            <div class="mb-3">
+                <label for="description" class="form-label">Описание:</label>
+                <textarea id="description" class="form-control" rows="4" maxlength="2000" @bind="Draft.Description"></textarea>
+            </div>
+            <div class="mb-3">
+                <label for="dueDate" class="form-label">Срок сдачи:</label>
+                <InputDate id="dueDate" class="form-control" @bind-Value="Draft.DueDate" />
+                <div class="form-text">Информационный: после срока сдача не блокируется.</div>
+            </div>
+            <button type="button" class="btn btn-primary" disabled="@Saving" @onclick="SaveAsync">
+                @(Saving ? "Сохранение…" : "Сохранить")
+            </button>
+        }
+    </div>
+</div>
+
+<div>
+    <a href="/homework">Назад к списку</a>
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    private long homework_id { get; set; }
+
+    private HomeworkDraft? Draft;
+    private List<HomeworkLessonOption> Lessons = new();
+    private string? Message;
+    private bool IsError;
+    private bool Saving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Lessons = await Homeworks.LessonOptionsAsync();
+        Draft = await Homeworks.GetDraftAsync(homework_id);
+        if (Draft is null)
+        {
+            NavigationManager.NavigateTo("notfound");
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        Message = null;
+        if (Draft is null)
+        {
+            return;
+        }
+
+        Saving = true;
+        try
+        {
+            var result = await Homeworks.UpdateAsync(Draft);
+            IsError = !result.Ok;
+            Message = result.Message;
+            if (result.Ok)
+            {
+                NavigationManager.NavigateTo("/homework");
+            }
+        }
+        finally
+        {
+            Saving = false;
+        }
+    }
+}

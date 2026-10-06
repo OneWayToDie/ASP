@@ -1,9 +1,11 @@
 @page "/attendances/details"
-@attribute [Authorize(Policy = "Teaching")]
+@attribute [Authorize(Policy = "StudyProcessView")]
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
+@using AcademyAgain.Services
 @inject IDbContextFactory<AcademyAgainContext> DbFactory
 @inject NavigationManager NavigationManager
+@inject StudyScopeService Scope
 
 <PageTitle>Посещаемость</PageTitle>
 
@@ -22,12 +24,25 @@ else
         <dt class="col-sm-2">Студент</dt>
         <dd class="col-sm-10"><a href="@($"/students/details?stud_id={attendance.student}")">@StudentName</a></dd>
         <dt class="col-sm-2">Занятие</dt>
-        <dd class="col-sm-10"><a href="@($"/schedules/details?lesson_id={attendance.lesson}")">@LessonName</a></dd>
+        <dd class="col-sm-10">
+            @if (IsStudent)
+            {
+                @LessonName
+            }
+            else
+            {
+                <a href="@($"/schedules/details?lesson_id={attendance.lesson}")">@LessonName</a>
+            }
+        </dd>
         <dt class="col-sm-2">Присутствовал</dt>
         <dd class="col-sm-10">@(attendance.present ? "Да" : "Нет")</dd>
     </dl>
     <div>
-        <a href="@($"/attendances/edit?student={attendance.student}&lesson={attendance.lesson}")">Изменить</a> |
+        @if (!IsStudent)
+        {
+            <a href="@($"/attendances/edit?student={attendance.student}&lesson={attendance.lesson}")">Изменить</a>
+            <text> | </text>
+        }
         <a href="@($"/attendances")">Назад к списку</a>
     </div>
 }
@@ -41,6 +56,7 @@ else
     private Attendance? attendance;
     private string? StudentName = "—";
     private string? LessonName = "—";
+    private bool IsStudent;
 
     [SupplyParameterFromQuery]
     private int student { get; set; }
@@ -50,10 +66,18 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        IsStudent = await Scope.IsStudentAsync();
+
         using var context = DbFactory.CreateDbContext();
         attendance = await context.Attendance.FirstOrDefaultAsync(m => m.student == student && m.lesson == lesson);
 
         if (attendance is null)
+        {
+            NavigationManager.NavigateTo("notfound");
+        }
+        else if (IsStudent
+            && (!await Scope.CanViewStudentAsync(attendance.student)
+                || !await Scope.CanViewLessonAsync(attendance.lesson)))
         {
             NavigationManager.NavigateTo("notfound");
         }

@@ -1,11 +1,12 @@
 @page "/session/vedomost"
-@attribute [Authorize(Policy = "Teaching")]
+@attribute [Authorize(Policy = "StudyProcessView")]
 @rendermode InteractiveServer
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @using AcademyAgain.Services
 @inject IDbContextFactory<AcademyAgainContext> DbFactory
 @inject SessionAdmissionService AdmissionService
+@inject StudyScopeService Scope
 
 <PageTitle>Ведомость допуска к сессии</PageTitle>
 
@@ -94,6 +95,16 @@ else
         await using var context = DbFactory.CreateDbContext();
         groups = (await context.Groups.OrderBy(g => g.group_name).ToListAsync())
             .ToDictionary(g => g.group_id, g => g.group_name ?? "");
+
+        if (await Scope.IsStudentAsync())
+        {
+            // Студенту доступна только его группа.
+            var scope = await Scope.GetAsync();
+            groups = scope?.GroupId is int groupId && groups.ContainsKey(groupId)
+                ? new Dictionary<int, string> { [groupId] = groups[groupId] }
+                : new Dictionary<int, string>();
+        }
+
         Rule = await AdmissionService.GetActiveRuleAsync();
     }
 
@@ -104,6 +115,20 @@ else
             Admissions = new List<StudentAdmission>();
             return;
         }
+
+        if (await Scope.IsStudentAsync())
+        {
+            // Серверное зажатие: чужую группу не подменить.
+            var scope = await Scope.GetAsync();
+            if (scope?.GroupId != groupFilter)
+            {
+                groupFilter = scope?.GroupId ?? 0;
+                Admissions = new List<StudentAdmission>();
+                StateHasChanged();
+                return;
+            }
+        }
+
         Rule = await AdmissionService.GetActiveRuleAsync();
         Admissions = await AdmissionService.ComputeGroupAsync(groupFilter);
         StateHasChanged();

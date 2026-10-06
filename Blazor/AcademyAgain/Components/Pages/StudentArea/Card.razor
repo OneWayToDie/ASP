@@ -1,0 +1,185 @@
+@page "/student/card"
+@attribute [Authorize(Roles = "student")]
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Components.Authorization
+@using AcademyAgain.Models
+@using AcademyAgain.Services
+@using AcademyAgain.Helpers
+@inject StudentCardService CardService
+
+<PageTitle>Моя карточка</PageTitle>
+
+<div class="page-header">
+    <h1>Карточка студента</h1>
+    <p class="page-subtitle">Заполните данные — они появятся в карточке студента. Группу назначает академия.</p>
+</div>
+
+@if (Draft is null)
+{
+    <div class="section-empty">Загрузка…</div>
+}
+else
+{
+    @if (Message is not null)
+    {
+        <div class="alert @(IsError ? "alert-danger" : "alert-success")">@Message</div>
+    }
+
+    <div class="card mb-3">
+        <div class="card-body">
+            @if (Draft.StudentId is null)
+            {
+                <div class="alert alert-info">
+                    Карточка ещё не создана. Заполните форму — она предзаполнена данными вашей учётной записи.
+                </div>
+            }
+            else if (Draft.FilledBySelf)
+            {
+                <div class="alert alert-success">
+                    Карточка создана и заполнена вами. Если данные изменились — поправьте их здесь.
+                </div>
+            }
+
+            <div class="mb-3">
+                <label class="form-label">Фото</label>
+                <div class="d-flex align-items-center gap-3">
+                    @if (PhotoBytes is not null)
+                    {
+                        <img src="@Photo.DataSrc(PhotoBytes)" alt="Фото" style="width: 96px; height: 96px; object-fit: cover; border-radius: 6px;" />
+                    }
+                    else if (Draft.Photo is not null)
+                    {
+                        <img src="@Photo.DataSrc(Draft.Photo)" alt="Фото" style="width: 96px; height: 96px; object-fit: cover; border-radius: 6px;" />
+                    }
+                    <div>
+                        <InputFile OnChange="OnPhotoSelectedAsync" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" />
+                        @if (PhotoBytes is not null || PhotoRemove || Draft.Photo is not null)
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-danger ms-2" @onclick="RemovePhotoAsync">Убрать</button>
+                        }
+                    </div>
+                </div>
+                @if (PhotoError is not null)
+                {
+                    <div class="text-danger small mt-1">@PhotoError</div>
+                }
+                <div class="form-text">Не больше 5 МБ: JPEG, PNG, WebP, GIF, BMP.</div>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label" for="lastName">Фамилия</label>
+                    <input id="lastName" class="form-control" maxlength="50" @bind="Draft.LastName" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="firstName">Имя</label>
+                    <input id="firstName" class="form-control" maxlength="50" @bind="Draft.FirstName" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="middleName">Отчество</label>
+                    <input id="middleName" class="form-control" maxlength="50" @bind="Draft.MiddleName" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="birthDate">Дата рождения</label>
+                    <InputDate id="birthDate" class="form-control" @bind-Value="Draft.BirthDate" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="email">Электронная почта</label>
+                    <input id="email" class="form-control" maxlength="50" @bind="Draft.Email" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="phone">Телефон</label>
+                    <input id="phone" class="form-control" maxlength="16" @bind="Draft.Phone" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Группа</label>
+                    <input class="form-control" value="@(Draft.Group is int g ? $"№{g}" : "будет назначена академией")" readonly />
+                </div>
+            </div>
+
+            <button type="button" class="btn btn-primary mt-3" disabled="@Saving" @onclick="SaveAsync">
+                @(Saving ? "Сохранение…" : Draft.StudentId is null ? "Создать мою карточку" : "Сохранить")
+            </button>
+        </div>
+    </div>
+}
+
+@code {
+    private StudentCardDraft? Draft;
+    private byte[]? PhotoBytes;
+    private bool PhotoRemove;
+    private string? PhotoError;
+    private string? Message;
+    private bool IsError;
+    private bool Saving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Draft = await CardService.GetDraftAsync();
+    }
+
+    private async Task OnPhotoSelectedAsync(InputFileChangeEventArgs e)
+    {
+        PhotoError = null;
+        var file = e.File;
+        if (file is null)
+        {
+            return;
+        }
+        if (file.Size > 5_000_000)
+        {
+            PhotoError = "Файл слишком большой (максимум 5 МБ).";
+            return;
+        }
+        byte[] bytes;
+        await using (var ms = new MemoryStream())
+        {
+            await file.OpenReadStream(5_000_000).CopyToAsync(ms);
+            bytes = ms.ToArray();
+        }
+        if (Photo.DataSrc(bytes) is null)
+        {
+            PhotoError = "Неподдерживаемый формат изображения.";
+            return;
+        }
+        PhotoBytes = bytes;
+        PhotoRemove = false;
+    }
+
+    private void RemovePhotoAsync()
+    {
+        PhotoBytes = null;
+        PhotoRemove = true;
+        PhotoError = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        Message = null;
+        if (Draft is null)
+        {
+            return;
+        }
+
+        Saving = true;
+        try
+        {
+            var result = Draft.StudentId is null
+                ? await CardService.FillCardAsync(Draft, PhotoBytes)
+                : await CardService.UpdateOwnCardAsync(Draft, PhotoBytes, PhotoRemove);
+
+            IsError = !result.Ok;
+            Message = result.Message;
+            if (result.Ok)
+            {
+                Draft = await CardService.GetDraftAsync();
+                PhotoBytes = null;
+                PhotoRemove = false;
+            }
+        }
+        finally
+        {
+            Saving = false;
+        }
+    }
+}

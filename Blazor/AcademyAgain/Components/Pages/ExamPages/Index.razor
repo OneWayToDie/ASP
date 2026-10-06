@@ -1,12 +1,14 @@
 @page "/exams"
-@attribute [Authorize(Policy = "Teaching")]
+@attribute [Authorize(Policy = "StudyProcessView")]
 @rendermode InteractiveServer
 @using Microsoft.AspNetCore.Components.QuickGrid
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
+@using AcademyAgain.Services
 @inject IDbContextFactory<AcademyAgainContext> DbFactory
 @inject NavigationManager NavigationManager
+@inject StudyScopeService Scope
 @inherits RowMenuPage<Exam>
 
 <PageTitle>Экзамены</PageTitle>
@@ -16,7 +18,10 @@
     <div class="list-actions">
         <input class="form-control search-input" type="search" placeholder="Поиск…" value="@SearchText" @oninput="OnSearchInput" />
         <ExportMenu RowBuilder="BuildRows" FileName="exams" />
-        <a class="btn btn-primary" href="exams/create">Создать</a>
+        @if (!IsStudent)
+        {
+            <a class="btn btn-primary" href="exams/create">Создать</a>
+        }
     </div>
 </div>
 
@@ -27,7 +32,14 @@
         </div>
     </TemplateColumn>
     <TemplateColumn Title="Дисциплина" Sortable="true" SortBy="GridSort<Exam>.ByAscending(e => DisciplineName(e.discipline))" Context="exam">
-        <a class="table-link" href="@($"/disciplines/details?discipline_id={exam.discipline}")">@(DisciplineName(exam.discipline))</a>
+        @if (IsStudent)
+        {
+            @(DisciplineName(exam.discipline))
+        }
+        else
+        {
+            <a class="table-link" href="@($"/disciplines/details?discipline_id={exam.discipline}")">@(DisciplineName(exam.discipline))</a>
+        }
     </TemplateColumn>
     <PropertyColumn Property="exam => exam.date" Title="Дата" Format="dd.MM.yyyy" Sortable="true" />
     <PropertyColumn Property="exam => exam.grade" Title="Оценка" Sortable="true" />
@@ -46,6 +58,7 @@
     private List<Exam> filtered = new();
     private Dictionary<int, string> students = new();
     private Dictionary<int, string> disciplines = new();
+    private bool IsStudent;
 
     protected override async Task OnInitializedAsync()
     {
@@ -54,7 +67,22 @@
             .ToDictionary(s => s.stud_id, s => StudentName(s));
         disciplines = (await context.Disciplines.OrderBy(d => d.discipline_name).ToListAsync())
             .ToDictionary(d => d.discipline_id, d => d.discipline_name ?? "");
-        allItems = await context.Exams.ToListAsync();
+
+        IsStudent = await Scope.IsStudentAsync();
+        var scope = IsStudent ? await Scope.GetAsync() : null;
+        if (IsStudent)
+        {
+            allItems = scope?.GroupId is int groupId
+                ? await context.Exams
+                    .Where(e => context.Students.Any(s => s.stud_id == e.student && s.group == groupId))
+                    .ToListAsync()
+                : new List<Exam>();
+        }
+        else
+        {
+            allItems = await context.Exams.ToListAsync();
+        }
+
         ApplyFilter();
     }
 

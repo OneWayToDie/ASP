@@ -1,9 +1,11 @@
 @page "/journal"
-@attribute [Authorize(Policy = "Teaching")]
+@attribute [Authorize(Policy = "StudyProcessView")]
 @rendermode InteractiveServer
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
+@using AcademyAgain.Services
 @inject IDbContextFactory<AcademyAgainContext> DbFactory
+@inject StudyScopeService Scope
 
 <PageTitle>Журнал группы</PageTitle>
 
@@ -104,8 +106,11 @@
                     <dd>@DetailGradeText(2)</dd>
                 </dl>
                 <div class="d-flex gap-2 flex-wrap">
-                    <a class="btn btn-sm btn-outline-primary" href="/grades/edit?student=@selectedStudent.stud_id&lesson=@selectedLesson.lesson_id">Редактировать оценку</a>
-                    <a class="btn btn-sm btn-outline-primary" href="/attendances/edit?student=@selectedStudent.stud_id&lesson=@selectedLesson.lesson_id">Редактировать посещаемость</a>
+                    @if (!IsStudent)
+                    {
+                        <a class="btn btn-sm btn-outline-primary" href="/grades/edit?student=@selectedStudent.stud_id&lesson=@selectedLesson.lesson_id">Редактировать оценку</a>
+                        <a class="btn btn-sm btn-outline-primary" href="/attendances/edit?student=@selectedStudent.stud_id&lesson=@selectedLesson.lesson_id">Редактировать посещаемость</a>
+                    }
                     <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="CloseDetail">Закрыть</button>
                 </div>
             </div>
@@ -135,6 +140,7 @@ else
     private (int student, long lesson)? selectedCell;
     private Student? selectedStudent;
     private LessonCol? selectedLesson;
+    private bool IsStudent;
 
     private List<LessonCol> VisibleLessons => lessonStatus switch
     {
@@ -149,6 +155,16 @@ else
     {
         await using var context = DbFactory.CreateDbContext();
         groups = await context.Groups.OrderBy(g => g.group_name).ToListAsync();
+
+        IsStudent = await Scope.IsStudentAsync();
+        if (IsStudent)
+        {
+            var scope = await Scope.GetAsync();
+            // Студенту доступна только его группа; без группы — пусто.
+            groups = scope?.GroupId is int groupId
+                ? groups.Where(g => g.group_id == groupId).ToList()
+                : new List<Group>();
+        }
     }
 
     private async Task OnGroupChanged()
@@ -162,6 +178,24 @@ else
     private async Task LoadDataAsync()
     {
         await using var context = DbFactory.CreateDbContext();
+
+        // Серверное зажатие: чужую группу не подменить.
+        if (IsStudent)
+        {
+            var scope = await Scope.GetAsync();
+            if (scope?.GroupId != selectedGroupId)
+            {
+                selectedGroupId = scope?.GroupId ?? 0;
+                if (selectedGroupId == 0)
+                {
+                    students = new List<Student>();
+                    allLessons = new List<LessonCol>();
+                    attendance = new Dictionary<(int, long), bool>();
+                    grades = new Dictionary<(int, long), Grade>();
+                    return;
+                }
+            }
+        }
 
         students = await context.Students
             .Where(s => s.group == selectedGroupId)

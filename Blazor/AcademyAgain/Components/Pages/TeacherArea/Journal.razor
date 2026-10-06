@@ -44,7 +44,10 @@ else
     }
     else
     {
-        <h2 class="section-title">@SelectedLessonInfo</h2>
+        <div class="d-flex align-items-center justify-content-between mb-2">
+            <h2 class="section-title mb-0">@SelectedLessonInfo</h2>
+            <a class="btn btn-outline-primary" href="@($"/homework/create?lesson_id={SelectedLessonId}")">Домашнее задание</a>
+        </div>
 
         @if (Message != null)
         {

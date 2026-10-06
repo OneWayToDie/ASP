@@ -3,6 +3,7 @@ using AcademyAgain.Helpers;
 using AcademyAgain.Models;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -22,12 +23,20 @@ builder.Services.AddScoped<AcademyAgain.Services.PayrollService>();
 builder.Services.AddScoped<AcademyAgain.Services.StudentPaymentService>();
 builder.Services.AddScoped<AcademyAgain.Services.VacancyService>();
 builder.Services.AddScoped<AcademyAgain.Services.DismissalService>();
+builder.Services.AddScoped<AcademyAgain.Services.StudentCardService>();
+builder.Services.AddScoped<AcademyAgain.Services.StudyScopeService>();
+builder.Services.AddScoped<AcademyAgain.Services.HomeworkService>();
 builder.Services.AddScoped<AcademyAgain.Helpers.CurrentUser>();
 builder.Services.AddScoped<AcademyAgain.Helpers.PayrollPeriodMemory>();
 builder.Services.AddScoped<AcademyAgain.Helpers.AuditLogger>();
 builder.Services.AddSingleton<AcademyAgain.Helpers.RateLimiter>();
 
 builder.Services.AddDatabaseDeveloperPageExceptionFilter();
+
+// Файлы сдач: до 20 МБ на файл, до 10 файлов в сдаче — лимит тела
+// запроса с запасом на multipart-обвязку.
+builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = 25_000_000);
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 25_000_000);
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
@@ -64,6 +73,9 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("EmployerOps", policy => policy.RequireRole("admin", "employer"));
     options.AddPolicy("TeacherLoadAccess", policy => policy.RequireRole("admin", "moderator", "teacher", "accountant", "employer"));
     options.AddPolicy("Teaching", policy => policy.RequireRole("admin", "moderator", "teacher"));
+    // Окна учебного процесса в режиме просмотра: студент видит свою группу,
+    // страницы записи (create/edit/delete) остаются под Teaching.
+    options.AddPolicy("StudyProcessView", policy => policy.RequireRole("admin", "moderator", "teacher", "student"));
     options.AddPolicy("MarketingAccess", policy => policy.RequireRole("admin", "marketing"));
     options.AddPolicy("TutorAccess", policy => policy.RequireRole("admin", "tutor"));
     options.AddPolicy("AdminOnly", policy => policy.RequireRole("admin"));
@@ -144,6 +156,18 @@ app.MapGet("/photo/{userId:int}", async (int userId, IDbContextFactory<AcademyAg
     return Results.Bytes(bytes!, mime, lastModified: null, entityTag: null, enableRangeProcessing: false);
 });
 app.MapHub<AcademyAgain.Components.Support.ChatHub>("/chatHub");
+// Скачивание файлов сдачи домашнего задания. Доступ проверяет сервис:
+// преподавателю — любой файл, студенту — только из собственной сдачи.
+app.MapGet("/homework/file/{fileId:long}", async (long fileId, AcademyAgain.Services.HomeworkService homeworks, HttpContext http) =>
+{
+    var file = await homeworks.GetFileAsync(fileId);
+    if (file is null)
+    {
+        return Results.NotFound();
+    }
+    http.Response.Headers.CacheControl = "no-store";
+    return Results.File(file.content, "application/octet-stream", file.file_name);
+}).RequireAuthorization();
 app.MapRazorComponents<App>()
 	.AddInteractiveServerRenderMode();
 

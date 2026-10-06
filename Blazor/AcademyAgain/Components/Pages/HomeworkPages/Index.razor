@@ -1,0 +1,66 @@
+@page "/homework"
+@attribute [Authorize(Policy = "Teaching")]
+@rendermode InteractiveServer
+@using AcademyAgain.Services
+@inject HomeworkService Homeworks
+
+<PageTitle>Домашние задания</PageTitle>
+
+<div class="list-header">
+    <h1>Домашние задания</h1>
+    <div class="list-actions">
+        <a class="btn btn-primary" href="homework/create">Создать</a>
+    </div>
+</div>
+
+@if (Rows.Count == 0)
+{
+    <div class="section-empty">Заданий пока нет. Создайте первое — кнопкой выше или «Домашнее задание» у занятия в журнале.</div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table context-table">
+            <thead>
+                <tr>
+                    <th>Задание</th>
+                    <th>Занятие</th>
+                    <th>Группа</th>
+                    <th>Срок сдачи</th>
+                    <th style="width: 90px;" class="text-center">Сдач</th>
+                    <th style="width: 180px;"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Rows)
+                {
+                    <tr>
+                        <td>@row.Title</td>
+                        <td>@row.LessonLabel</td>
+                        <td>@row.GroupLabel</td>
+                        <td>@(row.DueDate?.ToString("dd.MM.yyyy") ?? "—")</td>
+                        <td class="text-center">
+                            <a class="table-link" href="@($"/homework/submissions?homework_id={row.HomeworkId}")">@row.SubmissionCount</a>
+                        </td>
+                        <td class="text-end">
+                            <a class="table-link" href="@($"/homework/submissions?homework_id={row.HomeworkId}")">Сдачи</a>
+                            <span class="text-muted"> | </span>
+                            <a class="table-link" href="@($"/homework/edit?homework_id={row.HomeworkId}")">Изменить</a>
+                            <span class="text-muted"> | </span>
+                            <a class="text-danger-emphasis" href="@($"/homework/delete?homework_id={row.HomeworkId}")">Удалить</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<HomeworkRow> Rows = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        Rows = await Homeworks.ListAsync();
+    }
+}

@@ -1,10 +1,12 @@
 @page "/groups/details"
-@attribute [Authorize(Policy = "Teaching")]
+@attribute [Authorize(Policy = "StudyProcessView")]
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
+@using AcademyAgain.Services
 @inject IDbContextFactory<AcademyAgainContext> DbFactory
 @inject NavigationManager NavigationManager
+@inject StudyScopeService Scope
 
 <PageTitle>Группа: @(group?.group_name)</PageTitle>
 
@@ -24,7 +26,7 @@ else
         <dd class="col-sm-10">@group.group_name</dd>
         <dt class="col-sm-2">Направление</dt>
         <dd class="col-sm-10">
-            @if (group.direction is int directionId)
+            @if (group.direction is int directionId && !IsStudent)
             {
                 <a href="@($"/directions/details?direction_id={directionId}")">@DirectionName</a>
             }
@@ -70,7 +72,11 @@ else
     }
 
     <div>
-        <a href="@($"/groups/edit?group_id={group.group_id}")">Изменить</a> |
+        @if (!IsStudent)
+        {
+            <a href="@($"/groups/edit?group_id={group.group_id}")">Изменить</a>
+            <text> | </text>
+        }
         <a href="@($"/groups")">Назад к списку</a>
     </div>
 }
@@ -84,17 +90,25 @@ else
     private Group? group;
     private List<Student> students = new();
     private string? DirectionName = "—";
+    private bool IsStudent;
 
     [SupplyParameterFromQuery]
     private int group_id { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
+        IsStudent = await Scope.IsStudentAsync();
+
         await using var context = DbFactory.CreateDbContext();
         group = await context.Groups.FirstOrDefaultAsync(m => m.group_id == group_id);
 
         if (group is null)
         {
+            NavigationManager.NavigateTo("notfound");
+        }
+        else if (IsStudent && !await Scope.CanViewGroupAsync(group.group_id))
+        {
+            // Студенту видна только его группа.
             NavigationManager.NavigateTo("notfound");
         }
         else

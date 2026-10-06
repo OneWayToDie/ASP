@@ -1,12 +1,14 @@
 @page "/grades"
-@attribute [Authorize(Policy = "Teaching")]
+@attribute [Authorize(Policy = "StudyProcessView")]
 @rendermode InteractiveServer
 @using Microsoft.AspNetCore.Components.QuickGrid
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
+@using AcademyAgain.Services
 @inject IDbContextFactory<AcademyAgainContext> DbFactory
 @inject NavigationManager NavigationManager
+@inject StudyScopeService Scope
 @inherits RowMenuPage<Grade>
 
 <PageTitle>Оценки</PageTitle>
@@ -17,7 +19,10 @@
         <input class="form-control search-input" type="search" placeholder="Поиск…" value="@SearchText" @oninput="OnSearchInput" />
         <button type="button" class="btn btn-outline-secondary" onclick="window.print()">Печать</button>
         <ExportMenu RowBuilder="BuildRows" FileName="grades" />
-        <a class="btn btn-primary" href="grades/create">Создать</a>
+        @if (!IsStudent)
+        {
+            <a class="btn btn-primary" href="grades/create">Создать</a>
+        }
     </div>
 </div>
 
@@ -33,27 +38,48 @@
         </div>
     </TemplateColumn>
     <TemplateColumn Title="Занятие" Sortable="true" SortBy="GridSort<Grade>.ByAscending(g => LessonName(g.lesson))" Context="grade">
-        <a class="table-link" href="@($"/schedules/details?lesson_id={grade.lesson}")">@(LessonName(grade.lesson))</a>
+        @if (IsStudent)
+        {
+            @(LessonName(grade.lesson))
+        }
+        else
+        {
+            <a class="table-link" href="@($"/schedules/details?lesson_id={grade.lesson}")">@(LessonName(grade.lesson))</a>
+        }
     </TemplateColumn>
     <TemplateColumn Title="Оценка 1" Sortable="true" SortBy="GridSort<Grade>.ByAscending(g => g.grade_1)" Context="grade">
-        <select class="form-select grade-select" value="@grade.grade_1?.ToString()"
-                @onchange="e => OnGradeChanged(grade, 1, (ChangeEventArgs)e)" aria-label="Оценка 1">
-            <option value="">—</option>
-            <option value="2">2</option>
-            <option value="3">3</option>
-            <option value="4">4</option>
-            <option value="5">5</option>
-        </select>
+        @if (IsStudent)
+        {
+            @(grade.grade_1?.ToString() ?? "—")
+        }
+        else
+        {
+            <select class="form-select grade-select" value="@grade.grade_1?.ToString()"
+                    @onchange="e => OnGradeChanged(grade, 1, (ChangeEventArgs)e)" aria-label="Оценка 1">
+                <option value="">—</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+            </select>
+        }
     </TemplateColumn>
     <TemplateColumn Title="Оценка 2" Sortable="true" SortBy="GridSort<Grade>.ByAscending(g => g.grade_2)" Context="grade">
-        <select class="form-select grade-select" value="@grade.grade_2?.ToString()"
-                @onchange="e => OnGradeChanged(grade, 2, (ChangeEventArgs)e)" aria-label="Оценка 2">
-            <option value="">—</option>
-            <option value="2">2</option>
-            <option value="3">3</option>
-            <option value="4">4</option>
-            <option value="5">5</option>
-        </select>
+        @if (IsStudent)
+        {
+            @(grade.grade_2?.ToString() ?? "—")
+        }
+        else
+        {
+            <select class="form-select grade-select" value="@grade.grade_2?.ToString()"
+                    @onchange="e => OnGradeChanged(grade, 2, (ChangeEventArgs)e)" aria-label="Оценка 2">
+                <option value="">—</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+            </select>
+        }
     </TemplateColumn>
 </QuickGrid>
 
@@ -71,9 +97,16 @@
     private Dictionary<int, string> students = new();
     private Dictionary<long, string> lessonNames = new();
     private string? SaveError;
+    private bool IsStudent;
 
     private async Task OnGradeChanged(Grade grade, int column, ChangeEventArgs e)
     {
+        // Студент видит оценки только на чтение; запись — у Teaching-ролей.
+        if (IsStudent)
+        {
+            return;
+        }
+
         var text = e.Value?.ToString();
         var parsed = string.IsNullOrEmpty(text) ? null : (int?)int.Parse(text);
         if (parsed.HasValue && (parsed < 2 || parsed > 5))
@@ -126,7 +159,22 @@
                     ? $"{s.last_name} {s.first_name} {s.middle_name}"
                     : $"{s.last_name} {s.first_name}");
         await BuildLessonNamesAsync(context);
-        allItems = await context.Grades.ToListAsync();
+
+        IsStudent = await Scope.IsStudentAsync();
+        var scope = IsStudent ? await Scope.GetAsync() : null;
+        if (IsStudent)
+        {
+            allItems = scope?.GroupId is int groupId
+                ? await context.Grades
+                    .Where(g => context.Students.Any(s => s.stud_id == g.student && s.group == groupId))
+                    .ToListAsync()
+                : new List<Grade>();
+        }
+        else
+        {
+            allItems = await context.Grades.ToListAsync();
+        }
+
         ApplyFilter();
     }
 

@@ -100,6 +100,12 @@ public class AcademyAgainContext(DbContextOptions<AcademyAgainContext> options) 
     { get; set; } = default!;
     public DbSet<AcademyAgain.Models.PayrollDebt> PayrollDebts
     { get; set; } = default!;
+    public DbSet<AcademyAgain.Models.Homework> Homeworks
+    { get; set; } = default!;
+    public DbSet<AcademyAgain.Models.HomeworkSubmission> HomeworkSubmissions
+    { get; set; } = default!;
+    public DbSet<AcademyAgain.Models.HomeworkFile> HomeworkFiles
+    { get; set; } = default!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -138,6 +144,25 @@ public class AcademyAgainContext(DbContextOptions<AcademyAgainContext> options) 
             .HasIndex(r => r.teacher_id);
         modelBuilder.Entity<AcademyAgain.Models.TeacherReview>()
             .HasQueryFilter(r => !r.is_deleted);
+
+        modelBuilder.Entity<AcademyAgain.Models.Homework>()
+            .HasIndex(h => h.lesson_id);
+        modelBuilder.Entity<AcademyAgain.Models.Homework>()
+            .HasQueryFilter(h => !h.is_deleted);
+
+        modelBuilder.Entity<AcademyAgain.Models.HomeworkSubmission>()
+            .HasIndex(s => new { s.homework_id, s.student_id })
+            .IsUnique()
+            .HasFilter("[is_deleted] = 0");
+        modelBuilder.Entity<AcademyAgain.Models.HomeworkSubmission>()
+            .HasIndex(s => s.student_id);
+        modelBuilder.Entity<AcademyAgain.Models.HomeworkSubmission>()
+            .HasQueryFilter(s => !s.is_deleted);
+
+        modelBuilder.Entity<AcademyAgain.Models.HomeworkFile>()
+            .HasIndex(f => f.submission_id);
+        modelBuilder.Entity<AcademyAgain.Models.HomeworkFile>()
+            .HasQueryFilter(f => !f.is_deleted);
 
         modelBuilder.Entity<AcademyAgain.Models.LessonFeedback>()
             .HasIndex(f => new { f.lesson_id, f.student_id })

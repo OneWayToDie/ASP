@@ -469,6 +469,109 @@ namespace AcademyAgain.Migrations
                     b.ToTable("Holidays");
                 });
 
+            modelBuilder.Entity("AcademyAgain.Models.Homework", b =>
+                {
+                    b.Property<long>("homework_id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("BIGINT");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("homework_id"));
+
+                    b.Property<int?>("created_by")
+                        .HasColumnType("int");
+
+                    b.Property<string>("description")
+                        .HasColumnType("NVARCHAR(2000)");
+
+                    b.Property<DateTime?>("due_date")
+                        .HasColumnType("DATE");
+
+                    b.Property<bool>("is_deleted")
+                        .HasColumnType("BIT");
+
+                    b.Property<long>("lesson_id")
+                        .HasColumnType("BIGINT");
+
+                    b.Property<string>("title")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR(200)");
+
+                    b.HasKey("homework_id");
+
+                    b.HasIndex("lesson_id");
+
+                    b.ToTable("Homeworks");
+                });
+
+            modelBuilder.Entity("AcademyAgain.Models.HomeworkFile", b =>
+                {
+                    b.Property<long>("file_id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("BIGINT");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("file_id"));
+
+                    b.Property<byte[]>("content")
+                        .IsRequired()
+                        .HasColumnType("VARBINARY(MAX)");
+
+                    b.Property<string>("file_name")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR(260)");
+
+                    b.Property<bool>("is_deleted")
+                        .HasColumnType("BIT");
+
+                    b.Property<int>("size_bytes")
+                        .HasColumnType("int");
+
+                    b.Property<long>("submission_id")
+                        .HasColumnType("BIGINT");
+
+                    b.HasKey("file_id");
+
+                    b.HasIndex("submission_id");
+
+                    b.ToTable("HomeworkFiles");
+                });
+
+            modelBuilder.Entity("AcademyAgain.Models.HomeworkSubmission", b =>
+                {
+                    b.Property<long>("submission_id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("BIGINT");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("submission_id"));
+
+                    b.Property<string>("comment")
+                        .HasColumnType("NVARCHAR(1000)");
+
+                    b.Property<string>("github_url")
+                        .HasColumnType("NVARCHAR(300)");
+
+                    b.Property<long>("homework_id")
+                        .HasColumnType("BIGINT");
+
+                    b.Property<bool>("is_deleted")
+                        .HasColumnType("BIT");
+
+                    b.Property<int>("student_id")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("submitted_at")
+                        .HasColumnType("DATETIME2");
+
+                    b.HasKey("submission_id");
+
+                    b.HasIndex("student_id");
+
+                    b.HasIndex("homework_id", "student_id")
+                        .IsUnique()
+                        .HasFilter("[is_deleted] = 0");
+
+                    b.ToTable("HomeworkSubmissions");
+                });
+
             modelBuilder.Entity("AcademyAgain.Models.LessonFeedback", b =>
                 {
                     b.Property<int>("feedback_id")
@@ -1000,6 +1103,9 @@ namespace AcademyAgain.Migrations
 
                     b.Property<string>("email")
                         .HasColumnType("NVARCHAR(50)");
+
+                    b.Property<bool>("filled_by_self")
+                        .HasColumnType("BIT");
 
                     b.Property<string>("first_name")
                         .IsRequired()

@@ -51,6 +51,25 @@ namespace AcademyAgain.Tests
 			return new StudentPaymentService(Factory, new AuditLogger(user), user);
 		}
 
+		public StudentCardService Cards(string username)
+		{
+			var user = CurrentUserFor(username);
+			return new StudentCardService(Factory, new AuditLogger(user), user);
+		}
+
+		/// <summary>
+		/// Домашние работы: сервису нужен StudyScopeService с тем же
+		/// AuthenticationStateProvider, что и CurrentUser, иначе студент
+		/// «не студент» и сдать не может.
+		/// </summary>
+		public HomeworkService Homeworks(string username)
+		{
+			var auth = new FakeAuthState(username);
+			var user = new CurrentUser(Factory, auth);
+			return new HomeworkService(Factory, new AuditLogger(user), user,
+				new StudyScopeService(Factory, auth));
+		}
+
 		public PayrollService Payroll(string username)
 			=> new(Factory, AuditFor(username), CurrentUserFor(username));
 
