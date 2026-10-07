@@ -1,4 +1,5 @@
-@model IEnumerable<ContosoUniversity.Models.Enrollment>
+@* @model IEnumerable<ContosoUniversity.Models.Enrollment> *@
+@model PaginatedList<Enrollment>
 
 @{
     ViewData["Title"] = "Index";
@@ -12,20 +13,23 @@
 <table class="table">
     <thead>
         <tr>
-            <th>
+            @* <th>
                 @Html.DisplayNameFor(model => model.CourseID)
             </th>
             <th>
                 @Html.DisplayNameFor(model => model.StudentID)
+            </th> *@
+            <th>
+                Grade
+                @* @Html.DisplayNameFor(model => model.Grade) *@
             </th>
             <th>
-                @Html.DisplayNameFor(model => model.Grade)
+                Course
+                @* @Html.DisplayNameFor(model => model.Course) *@
             </th>
             <th>
-                @Html.DisplayNameFor(model => model.Course)
-            </th>
-            <th>
-                @Html.DisplayNameFor(model => model.Student)
+                Student
+                @* @Html.DisplayNameFor(model => model.Student) *@
             </th>
             <th></th>
         </tr>
