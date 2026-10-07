@@ -88,11 +88,15 @@
         {
             @if (i+1 == Model.PageIndex)
             {
-                <div class="page current-page">@(i+1)</div>
+                <a asp-action="Index" asp-route-pageNumber="@(i+1)">
+                    <div class="page current-page">@(i+1)</div>
+                </a>
             }
             else
             {
-                <div class="page">@(i+1)</div>     
+                <a asp-action="Index" asp-route-pageNumber="@(i+1)">
+                    <div class="page">@(i + 1)</div>
+                </a>
             }
         }
     </div>
