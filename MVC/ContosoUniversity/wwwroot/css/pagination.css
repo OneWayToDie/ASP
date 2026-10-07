@@ -21,9 +21,13 @@
 	height: 32px;
 	border: solid 1px;
 	margin: 8px;
+	color:gray;
+	text-decoration:none;
 }
 .current-page
 {
+	color:black;
 	border:solid 1px;
 	box-shadow: 0px 0px 16px 0px gray;
+	font-weight: 800;
 }
