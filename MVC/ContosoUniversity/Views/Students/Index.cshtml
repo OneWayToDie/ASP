@@ -82,7 +82,20 @@
        class="btn btn-default @prevDisabled">
         Previous
     </a>
-
+    <div>@Model.PageIndex</div>
+    <div class="pages">
+        @for (int i = 0; i < Model.TotalPages; i++)
+        {
+            @if (i+1 == Model.PageIndex)
+            {
+                <div class="page current-page">@(i+1)</div>
+            }
+            else
+            {
+                <div class="page">@(i+1)</div>     
+            }
+        }
+    </div>
     <a asp-action="Index"
        asp-route-pageNumber="@(Model.PageIndex + 1)"
        asp-route-currentFilter="@ViewData["CurrentFilter"]"
