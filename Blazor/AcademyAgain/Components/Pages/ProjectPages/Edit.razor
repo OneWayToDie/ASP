@@ -120,6 +120,7 @@ else
     private Project? existing;
     private byte[]? newCover;
     private bool loading = true;
+    private bool canModerate;
     private string? CoverError;
     private string? SaveError;
 
@@ -132,6 +133,9 @@ else
     {
         var authState = await Auth.GetAuthenticationStateAsync();
         var name = authState.User.Identity?.Name;
+        // Портфолио чужих пользователей правит только админ —
+        // модератору оставлен «Контроль пользователей» (ЧАСТЬ 16).
+        canModerate = authState.User.IsInRole("admin");
         await using var context = DbFactory.CreateDbContext();
         var owner = await context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.username == name);
         if (owner is null)
@@ -143,7 +147,7 @@ else
         if (id is int pid)
         {
             existing = await context.Projects.FirstOrDefaultAsync(p => p.project_id == pid);
-            if (existing is null || existing.user_id != owner.user_id)
+            if (existing is null || (existing.user_id != owner.user_id && !canModerate))
             {
                 NavigationManager.NavigateTo("notfound");
                 return;
@@ -235,7 +239,7 @@ else
         }
         else
         {
-            if (existing.user_id != owner.user_id)
+            if (existing.user_id != owner.user_id && !canModerate)
             {
                 NavigationManager.NavigateTo("notfound");
                 return;

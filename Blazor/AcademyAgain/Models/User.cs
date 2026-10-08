@@ -67,5 +67,26 @@ namespace AcademyAgain.Models
 
 		[Column(TypeName = "NVARCHAR(80)")]
 		public string? tagline { get; set; }
+
+		// Мягкие ограничения модерации: вход работает, но редактирование
+		// профиля или отправка сообщений закрыты. muted — заглушка под
+		// будущий чат ученик-учитель, сейчас действует в support-чате.
+		[Required]
+		[Column(TypeName = "BIT")]
+		public bool profile_locked { get; set; }
+
+		[Column(TypeName = "NVARCHAR(500)")]
+		public string? profile_lock_reason { get; set; }
+
+		public int? profile_locked_by { get; set; }
+
+		[Required]
+		[Column(TypeName = "BIT")]
+		public bool muted { get; set; }
+
+		[Column(TypeName = "NVARCHAR(500)")]
+		public string? mute_reason { get; set; }
+
+		public int? muted_by { get; set; }
 	}
 }

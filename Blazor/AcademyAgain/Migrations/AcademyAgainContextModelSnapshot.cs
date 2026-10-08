@@ -1450,12 +1450,30 @@ namespace AcademyAgain.Migrations
                     b.Property<string>("middle_name")
                         .HasColumnType("NVARCHAR(50)");
 
+                    b.Property<string>("mute_reason")
+                        .HasColumnType("NVARCHAR(500)");
+
+                    b.Property<bool>("muted")
+                        .HasColumnType("BIT");
+
+                    b.Property<int?>("muted_by")
+                        .HasColumnType("int");
+
                     b.Property<string>("password_hash")
                         .IsRequired()
                         .HasColumnType("NVARCHAR(200)");
 
                     b.Property<byte[]>("photo")
                         .HasColumnType("IMAGE");
+
+                    b.Property<string>("profile_lock_reason")
+                        .HasColumnType("NVARCHAR(500)");
+
+                    b.Property<bool>("profile_locked")
+                        .HasColumnType("BIT");
+
+                    b.Property<int?>("profile_locked_by")
+                        .HasColumnType("int");
 
                     b.Property<byte>("role_id")
                         .HasColumnType("TINYINT");

@@ -141,6 +141,23 @@ namespace AcademyAgain.Tests
 			Assert.Contains("Недостаточно прав", result.Message);
 		}
 
+		/// <summary>
+		/// ЧАСТЬ 16: модератор следит за порядком на сайте, кадровыми
+		/// операциями не занимается — у него больше нет права увольнять.
+		/// </summary>
+		[Fact]
+		public async Task Модератор_не_увольняет()
+		{
+			await db.ResetAsync();
+			SetRole("teacher1", TeacherRole);
+
+			var result = await db.Dismissals("moderator1").DismissAsync(db.Moderator, db.UserId("teacher1"), "причина");
+
+			Assert.False(result.Ok);
+			Assert.Contains("Недостаточно прав", result.Message);
+			Assert.Equal(TeacherRole, StateOf("teacher1").RoleId);
+		}
+
 		[Fact]
 		public async Task Себя_уволить_нельзя()
 		{
@@ -234,11 +251,11 @@ namespace AcademyAgain.Tests
 			await db.ResetAsync();
 			SetRole("teacher1", TeacherRole);
 
-			await db.Dismissals("moderator1").DismissAsync(db.Moderator, db.UserId("teacher1"), "прогул");
+			await db.Dismissals("employer1").DismissAsync(db.Employer, db.UserId("teacher1"), "прогул");
 
 			using var context = db.NewContext();
 			var log = await context.AuditLogs.AsNoTracking().SingleAsync(a => a.action == "user.fire");
-			Assert.Equal(db.Moderator, log.user_id);
+			Assert.Equal(db.Employer, log.user_id);
 			Assert.Equal("User", log.entity);
 			Assert.Contains("прогул", log.new_value);
 		}
@@ -426,21 +443,21 @@ namespace AcademyAgain.Tests
 		}
 
 		[Fact]
-		public async Task Модератор_увольняет_и_начисляет_даже_без_прав_бухгалтера()
+		public async Task Рекрутер_увольняет_и_начисляет_даже_без_прав_бухгалтера()
 		{
 			await db.ResetAsync();
 			SetRole("teacher1", TeacherRole);
 			var partyId = await PartyForUserAsync(db.UserId("teacher1"));
 			var period = PayrollService.DefaultPeriod;
 
-			// Право увольнять и право наполнять расчёт — разные вещи: модератор
+			// Право увольнять и право наполнять расчёт — разные вещи: рекрутер
 			// входит в Recruiting, но не администратор и не бухгалтер. Начисление
 			// при увольнении идёт внутренним путём, иначе увольнение упало бы с
 			// отказом по роли и ушедший остался бы с невыданным остатком.
-			Assert.False(await db.Payroll("moderator1").CanManageAsync());
+			Assert.False(await db.Payroll("employer1").CanManageAsync());
 
-			var result = await db.Dismissals("moderator1")
-				.DismissAsync(db.Moderator, db.UserId("teacher1"), "причина");
+			var result = await db.Dismissals("employer1")
+				.DismissAsync(db.Employer, db.UserId("teacher1"), "причина");
 
 			Assert.True(result.Ok, result.Message);
 

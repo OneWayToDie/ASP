@@ -24,7 +24,6 @@ namespace AcademyAgain.Tests
 		/// <summary>Страница, которая роли положена, открывается.</summary>
 		[Theory]
 		[InlineData("/admin/users", "admin")]
-		[InlineData("/admin/users", "moderator1")]
 		[InlineData("/admin/payroll", "accountant1")]
 		[InlineData("/admin/payroll", "employer1")]
 		[InlineData("/admin/student-payments", "accountant1")]
@@ -32,10 +31,15 @@ namespace AcademyAgain.Tests
 		[InlineData("/employer", "employer1")]
 		[InlineData("/employer/substitutions", "employer1")]
 		[InlineData("/admin/candidates", "employer1")]
-		[InlineData("/admin/vacancies", "moderator1")]
+		[InlineData("/admin/vacancies", "employer1")]
 		[InlineData("/admin/database", "admin")]
 		[InlineData("/marketing", "marketing1")]
 		[InlineData("/tutor", "tutor1")]
+		// ЧАСТЬ 16: контроль пользователей и остаток модерации — модератору.
+		[InlineData("/moderation/users", "admin")]
+		[InlineData("/moderation/users", "moderator1")]
+		[InlineData("/admin/news", "moderator1")]
+		[InlineData("/admin/audit", "moderator1")]
 		public async Task Своя_роль_открывает_страницу(string path, string username)
 		{
 			await db.ResetAsync();
@@ -54,6 +58,7 @@ namespace AcademyAgain.Tests
 		[InlineData("/employer")]
 		[InlineData("/admin/student-payments")]
 		[InlineData("/admin/database")]
+		[InlineData("/moderation/users")]
 		public async Task Анонимный_уходит_на_вход(string path)
 		{
 			await db.ResetAsync();
@@ -89,6 +94,32 @@ namespace AcademyAgain.Tests
 		[InlineData("/admin/database", "moderator1")]
 		[InlineData("/admin/database", "employer1")]
 		public async Task Чужая_роль_получает_403(string path, string username)
+		{
+			await db.ResetAsync();
+			using var factory = new AcademyFactory();
+
+			var (code, _) = await GetAsync(factory, username, path);
+
+			Assert.Equal(HttpStatusCode.Forbidden, code);
+		}
+
+		/// <summary>
+		/// ЧАСТЬ 16: сузили роль модератора — он больше не получает
+		/// админские, кадровые, финансовые и учебные экраны. Рядом
+		/// проверка, что студент не залезает в контроль пользователей.
+		/// </summary>
+		[Theory]
+		[InlineData("/admin/users", "moderator1")]
+		[InlineData("/admin/vacancies", "moderator1")]
+		[InlineData("/admin/candidates", "moderator1")]
+		[InlineData("/directions", "moderator1")]
+		[InlineData("/students", "moderator1")]
+		[InlineData("/admin/payroll", "moderator1")]
+		[InlineData("/reports/teacher-load", "moderator1")]
+		[InlineData("/admin/semesters", "moderator1")]
+		[InlineData("/moderation/users", "student1")]
+		[InlineData("/moderation/users", "teacher1")]
+		public async Task Модератор_не_получает_чужие_экраны(string path, string username)
 		{
 			await db.ResetAsync();
 			using var factory = new AcademyFactory();

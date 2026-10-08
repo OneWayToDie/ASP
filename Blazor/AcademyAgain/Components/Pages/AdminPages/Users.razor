@@ -1,5 +1,5 @@
 @page "/admin/users"
-@attribute [Authorize(Policy = "ManageData")]
+@attribute [Authorize(Policy = "AdminOnly")]
 @rendermode InteractiveServer
 @using AcademyAgain.Components.Admin
 

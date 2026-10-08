@@ -33,13 +33,16 @@ else
         <div class="profile-banner @BannerCss"></div>
         <div class="profile-head @(HasUserBanner ? "has-banner" : null)" style="@BannerStyle">
             <div class="banner-actions">
-                <label class="btn btn-sm banner-btn profile-photo-label">
-                    <span>Сменить баннер</span>
-                    <InputFile OnChange="OnBannerSelectedAsync" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" />
-                </label>
-                @if (HasUserBanner)
+                @if (!ProfileLocked)
                 {
-                    <button type="button" class="btn btn-sm btn-outline-danger" @onclick="RemoveBannerAsync">Удалить баннер</button>
+                    <label class="btn btn-sm banner-btn profile-photo-label">
+                        <span>Сменить баннер</span>
+                        <InputFile OnChange="OnBannerSelectedAsync" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" />
+                    </label>
+                    @if (HasUserBanner)
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-danger" @onclick="RemoveBannerAsync">Удалить баннер</button>
+                    }
                 }
                 @if (BannerError is not null)
                 {
@@ -62,13 +65,16 @@ else
                     }
                 </div>
                 <div class="profile-photo-actions">
-                    <label class="btn btn-sm btn-outline-secondary profile-photo-label">
-                        <span>Сменить фото</span>
-                        <InputFile OnChange="OnAvatarSelectedAsync" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" />
-                    </label>
-                    @if (HasUserPhoto)
+                    @if (!ProfileLocked)
                     {
-                        <button type="button" class="btn btn-sm btn-outline-danger" @onclick="RemovePhotoAsync">Удалить фото</button>
+                        <label class="btn btn-sm btn-outline-secondary profile-photo-label">
+                            <span>Сменить фото</span>
+                            <InputFile OnChange="OnAvatarSelectedAsync" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" />
+                        </label>
+                        @if (HasUserPhoto)
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-danger" @onclick="RemovePhotoAsync">Удалить фото</button>
+                        }
                     }
                 </div>
                 @if (PhotoError is not null)
@@ -105,6 +111,16 @@ else
         </div>
 
         <div class="profile-body">
+            @if (ProfileLocked)
+            {
+                <div class="alert alert-warning py-2">
+                    Редактирование профиля приостановлено модератором.
+                    @if (!string.IsNullOrWhiteSpace(ProfileLockReason))
+                    {
+                        <span>Причина: @ProfileLockReason</span>
+                    }
+                </div>
+            }
             <div class="profile-stats">
                 @if (RoleText == "Студент")
                 {
@@ -250,6 +266,18 @@ else
             <div class="profile-sections">
                 <div class="profile-section" id="p-bio">
                     <h3>О себе и девиз</h3>
+                    @if (ProfileLocked)
+                    {
+                        <div class="section-empty">
+                            Редактирование приостановлено модератором.
+                            @if (!string.IsNullOrWhiteSpace(ProfileLockReason))
+                            {
+                                <span> Причина: @ProfileLockReason</span>
+                            }
+                        </div>
+                    }
+                    else
+                    {
                     @if (BioError is not null)
                     {
                         <div class="alert alert-danger py-2">@BioError</div>
@@ -267,6 +295,7 @@ else
                         <textarea class="form-control" rows="3" maxlength="300" @bind="BioText" placeholder="Расскажите о себе, своих интересах и целях…"></textarea>
                     </div>
                     <button type="button" class="btn btn-primary" @onclick="SaveBioAsync">Сохранить</button>
+                    }
                 </div>
 
 <div class="profile-section" id="p-ach">
@@ -715,6 +744,12 @@ else
                 {
 <div class="profile-section password-box" id="p-contacts">
                         <h3>Контактные данные</h3>
+                        @if (ProfileLocked)
+                        {
+                            <div class="section-empty">Редактирование контактов приостановлено модератором.</div>
+                        }
+                        else
+                        {
                         @if (SaveError is not null)
                         {
                             <div class="alert alert-danger py-2">@SaveError</div>
@@ -732,6 +767,7 @@ else
                             <input class="form-control form-control-lg" @bind="ContactPhone" />
                         </div>
                         <button type="button" class="btn btn-primary mt-1" @onclick="SaveContactsAsync">Сохранить</button>
+                        }
                     </div>
                 }
 
@@ -821,6 +857,8 @@ else
     private sealed record Skill(string Name, double Avg, int Percent);
 
     private User? user;
+    private bool ProfileLocked;
+    private string? ProfileLockReason;
     private string RoleText = string.Empty;
     private string RoleCss = string.Empty;
     private string DisplayName = string.Empty;
@@ -929,6 +967,9 @@ private string ContactEmail = string.Empty;
         {
             return;
         }
+
+        ProfileLocked = user.profile_locked;
+        ProfileLockReason = user.profile_lock_reason;
 
 RoleText = user.role_id switch
         {
@@ -1425,6 +1466,11 @@ Achievements = new List<Achievement>
             PhotoError = "Пользователь не найден.";
             return;
         }
+        if (u.profile_locked)
+        {
+            PhotoError = "Профиль закрыт модератором — изменение фото недоступно.";
+            return;
+        }
         u.photo = bytes;
         await context.SaveChangesAsync();
         PhotoOk = "Фото сохранено.";
@@ -1439,6 +1485,11 @@ Achievements = new List<Achievement>
         var u = await context.Users.FirstOrDefaultAsync(x => x.username == user!.username);
         if (u is null)
         {
+            return;
+        }
+        if (u.profile_locked)
+        {
+            PhotoError = "Профиль закрыт модератором — изменение фото недоступно.";
             return;
         }
         u.photo = null;
@@ -1479,6 +1530,11 @@ Achievements = new List<Achievement>
             BannerError = "Пользователь не найден.";
             return;
         }
+        if (u.profile_locked)
+        {
+            BannerError = "Профиль закрыт модератором — изменение баннера недоступно.";
+            return;
+        }
         u.banner = bytes;
         await context.SaveChangesAsync();
         await LoadAsync();
@@ -1493,6 +1549,11 @@ Achievements = new List<Achievement>
         var u = await context.Users.FirstOrDefaultAsync(x => x.username == user!.username);
         if (u is null)
         {
+            return;
+        }
+        if (u.profile_locked)
+        {
+            BannerError = "Профиль закрыт модератором — изменение баннера недоступно.";
             return;
         }
         u.banner = null;
@@ -1588,6 +1649,11 @@ private Task EnterSearch(KeyboardEventArgs e)
             BioError = "Пользователь не найден.";
             return;
         }
+        if (u.profile_locked)
+        {
+            BioError = "Профиль закрыт модератором — редактирование недоступно.";
+            return;
+        }
         u.bio = string.IsNullOrWhiteSpace(bio) ? null : bio;
         u.tagline = string.IsNullOrWhiteSpace(tagline) ? null : tagline;
         await context.SaveChangesAsync();
@@ -1602,6 +1668,19 @@ private Task EnterSearch(KeyboardEventArgs e)
         var email = Limit(ContactEmail?.Trim(), 50);
         var phone = Limit(ContactPhone?.Trim(), 16);
         await using var context = DbFactory.CreateDbContext();
+        var self = user is null
+            ? null
+            : await context.Users.AsNoTracking().FirstOrDefaultAsync(x => x.username == user.username);
+        if (self is null)
+        {
+            SaveError = "Пользователь не найден.";
+            return;
+        }
+        if (self.profile_locked)
+        {
+            SaveError = "Профиль закрыт модератором — редактирование недоступно.";
+            return;
+        }
         if (LinkedStudent is not null)
         {
             var s = await context.Students.FindAsync(LinkedStudent.stud_id);

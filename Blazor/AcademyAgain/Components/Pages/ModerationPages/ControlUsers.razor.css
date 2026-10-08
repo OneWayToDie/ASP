@@ -1,0 +1,246 @@
+/* ===== Контроль пользователей: панель редактирования в стиле Profile ===== */
+
+@keyframes mod-enter
+{
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.mod-edit
+{
+    overflow: hidden;
+}
+
+.mod-banner
+{
+    height: 96px;
+}
+
+.mod-banner-admin
+{
+    background: linear-gradient(135deg, #3b0d63, #a5123a 55%, #e0553e);
+}
+
+.mod-banner-moderator
+{
+    background: linear-gradient(135deg, #04343f, #086a83 55%, #0a58ca);
+}
+
+.mod-banner-teacher
+{
+    background: linear-gradient(135deg, #0a1f4a, #114e9b 55%, #66a3ff);
+}
+
+.mod-banner-student
+{
+    background: linear-gradient(135deg, #052e21, #126b45 55%, #38c172);
+}
+
+.mod-banner-candidate
+{
+    background: linear-gradient(135deg, #3a2e04, #92500a 55%, #ffca7a);
+}
+
+.mod-banner-default
+{
+    background: linear-gradient(135deg, #1c2333, #37425c);
+}
+
+/* ===== Шапка: кольцо с аватаром + инфо о человеке ===== */
+.mod-head
+{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1.5rem;
+    padding: 1.25rem 1.75rem;
+    background: var(--app-surface-2);
+    border-bottom: 1px solid var(--app-border);
+    animation: mod-enter 0.4s ease both;
+}
+
+.mod-avatar-area
+{
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.profile-avatar-ring
+{
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 140px;
+    height: 140px;
+    padding: 3px;
+    border-radius: 50%;
+    background: var(--app-surface);
+}
+
+.mod-ring-admin { border: 3px solid #dc3545; }
+.mod-ring-moderator { border: 3px solid #0dcaf0; }
+.mod-ring-teacher { border: 3px solid #0d6efd; }
+.mod-ring-student { border: 3px solid #198754; }
+.mod-ring-candidate { border: 3px solid #ffca7a; }
+.mod-ring-default { border: 3px solid #6c757d; }
+
+.mod-head .photo-large
+{
+    width: 128px;
+    height: 128px;
+    max-width: none;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 3px solid var(--app-border-strong);
+}
+
+.mod-head .photo-empty-large
+{
+    width: 128px;
+    height: 128px;
+    max-width: none;
+    border-radius: 50%;
+    border: none;
+}
+
+.mod-initials
+{
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2.6rem;
+    font-weight: 700;
+    color: #fff;
+    letter-spacing: 0.05em;
+}
+
+.mod-initials-admin { background: var(--bs-danger); }
+.mod-initials-moderator { background: var(--bs-info); color: #000; }
+.mod-initials-teacher { background: var(--bs-primary); }
+.mod-initials-student { background: var(--bs-success); }
+.mod-initials-candidate { background: var(--bs-warning); color: #181a1f; }
+.mod-initials-default { background: var(--bs-secondary); }
+
+.mod-photo-actions
+{
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.4rem;
+    width: 140px;
+    margin-top: 0.6rem;
+}
+
+.mod-photo-actions .btn
+{
+    margin: 0;
+    width: 100%;
+    white-space: nowrap;
+}
+
+.mod-photo-actions .badge
+{
+    text-align: center;
+    font-weight: 500;
+    white-space: normal;
+    line-height: 1.25;
+    padding: 0.3rem 0.4rem;
+}
+
+.mod-photo-label
+{
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    margin: 0;
+}
+
+.mod-photo-label ::deep input[type="file"]
+{
+    display: none;
+}
+
+.mod-head-info
+{
+    flex: 1 1 260px;
+    min-width: 220px;
+}
+
+.mod-head-info h3
+{
+    margin: 0 0 0.35rem;
+    font-size: 1.35rem;
+}
+
+.mod-head-sub
+{
+    margin: 0 0 0.45rem;
+    color: var(--app-accent);
+    font-size: 0.95rem;
+}
+
+.mod-head-badges
+{
+    margin: 0 0 0.4rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.mod-head-tagline
+{
+    margin: 0 0 0.4rem;
+    color: var(--app-accent);
+    font-size: 1rem;
+    font-style: italic;
+}
+
+.mod-head-contacts
+{
+    margin: 0.15rem 0 0;
+    color: var(--app-text-secondary);
+    font-size: 0.9rem;
+}
+
+.mod-close
+{
+    align-self: flex-start;
+}
+
+/* ===== Тело: секции с полями ===== */
+.mod-body
+{
+    padding: 1.25rem 1.75rem;
+}
+
+.mod-body .profile-section
+{
+    animation: mod-enter 0.35s ease both;
+}
+
+.mod-body .profile-section:nth-child(2)
+{
+    animation-delay: 0.05s;
+}
+
+.mod-body .profile-section:hover
+{
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+    border-left-color: var(--app-accent-bright, var(--app-accent));
+}
+
+/* ===== Список: живой отклик на наведение ===== */
+.user-card
+{
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.user-card:hover
+{
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+    border-color: var(--app-accent);
+}

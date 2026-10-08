@@ -76,8 +76,10 @@ else
 
         var authState = await Auth.GetAuthenticationStateAsync();
         var name = authState.User.Identity?.Name;
-        var isAdmin = authState.User.IsInRole("admin");
-        if (isAdmin)
+        // Портфолио чужих пользователей правит только админ —
+        // модератору оставлен «Контроль пользователей» (ЧАСТЬ 16).
+        var canModerate = authState.User.IsInRole("admin");
+        if (canModerate)
         {
             loaded = true;
             return;

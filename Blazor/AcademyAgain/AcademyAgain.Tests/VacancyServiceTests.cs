@@ -285,7 +285,6 @@ namespace AcademyAgain.Tests
 
 		[Theory]
 		[InlineData("admin")]
-		[InlineData("moderator1")]
 		[InlineData("employer1")]
 		public async Task Принять_и_отклонить_может_рекрутер(string username)
 		{
@@ -306,6 +305,7 @@ namespace AcademyAgain.Tests
 		[InlineData("aspirant1")]
 		[InlineData("accountant1")]
 		[InlineData("teacher1")]
+		[InlineData("moderator1")]
 		public async Task Решить_заявку_вне_политики_Recruiting_нельзя(string username)
 		{
 			await db.ResetAsync();
@@ -519,16 +519,16 @@ namespace AcademyAgain.Tests
 		public async Task Приём_пишет_в_журнал_того_кто_решил()
 		{
 			await db.ResetAsync();
-			var service = db.Vacancies("moderator1");
+			var service = db.Vacancies("employer1");
 			var vacancyId = await VacancyAsync(AccountantRole);
 			var applicationId = await ApplicationAsync(db.Aspirant, vacancyId);
 
-			Assert.True((await service.ApproveWorkAsync(db.Moderator, applicationId)).Ok);
+			Assert.True((await service.ApproveWorkAsync(db.Employer, applicationId)).Ok);
 
 			using var context = db.NewContext();
 			var log = await context.AuditLogs.AsNoTracking().SingleAsync(a => a.action == "vacancy.approve");
-			// Не соискатель: принял его модератор, и в журнале должен быть он.
-			Assert.Equal(db.Moderator, log.user_id);
+			// Не соискатель: принял его работодатель, и в журнале должен быть он.
+			Assert.Equal(db.Employer, log.user_id);
 			Assert.Equal(applicationId.ToString(), log.entity_id);
 		}
 
@@ -605,13 +605,14 @@ namespace AcademyAgain.Tests
 		[Fact]
 		public void Набор_ролей_рекрутера_совпадает_с_политикой()
 		{
-			// Страница защищена политикой Recruiting (admin, moderator,
-			// employer). Если её состав разойдётся с этим массивом, сервис
-			// разрешит меньше, чем страница, — или наоборот.
-			Assert.Equal(new[] { 1, 4, 12 }, VacancyService.RecruiterRoleIds);
+			// Страница защищена политикой Recruiting (admin, employer).
+			// Если её состав разойдётся с этим массивом, сервис разрешит
+			// меньше, чем страница, — или наоборот. Модератор (4) сюда не
+			// входит: следит за порядком, а не нанимает (ЧАСТЬ 16).
+			Assert.Equal(new[] { 1, 12 }, VacancyService.RecruiterRoleIds);
 			Assert.True(VacancyService.CanRecruit(1));
-			Assert.True(VacancyService.CanRecruit(4));
 			Assert.True(VacancyService.CanRecruit(12));
+			Assert.False(VacancyService.CanRecruit(4));
 			Assert.False(VacancyService.CanRecruit(VacancyService.CandidateRoleId));
 			Assert.False(VacancyService.CanRecruit(null));
 		}

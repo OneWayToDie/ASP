@@ -168,22 +168,33 @@ ORDER BY c.column_id";
 		#region Пользователи: снимок и возврат
 
 		private sealed record UserSnapshot(
-			int UserId, int RoleId, int Status, int? LinkedId, DateTime? FireDate, string? FireReason);
+			int UserId, int RoleId, int Status, int? LinkedId, DateTime? FireDate, string? FireReason,
+			string LastName, string FirstName, string? MiddleName, string? Email, string? Contact,
+			string? Bio, string? Tagline,
+			bool ProfileLocked, string? ProfileLockReason, int? ProfileLockedBy,
+			bool Muted, string? MuteReason, int? MutedBy);
 
 		private static List<UserSnapshot> _users = [];
 
 		/// <summary>
 		/// Таблица Users не чистится — демо-аккаунты нужны тестам как опора.
-		/// Но приём на работу меняет у соискателя роль, статус и linked_id, а
-		/// увольнение добавляет дату и причину, и без возврата «преподаватель»
-		/// из одного теста остался бы соискателем во всех следующих, а уволенный
-		/// — уволенным. Поэтому снимок есть, как и у курсов.
+		/// Но приём на работу меняет у соискателя роль, статус и linked_id,
+		/// увольнение добавляет дату и причину, а контроль пользователей
+		/// (ЧАСТЬ 16) — ФИО, контакты и флаги модерации, и без возврата
+		/// «преподаватель» из одного теста остался бы соискателем во всех
+		/// следующих, а закрытый профиль — закрытым. Поэтому снимок есть,
+		/// как и у курсов.
 		/// </summary>
 		private static async Task SnapshotUsersAsync()
 		{
 			await using var db = new AcademyAgainContext(Options());
 			_users = await db.Users.AsNoTracking()
-				.Select(u => new UserSnapshot(u.user_id, u.role_id, u.status, u.linked_id, u.fire_date, u.fire_reason))
+				.Select(u => new UserSnapshot(
+					u.user_id, u.role_id, u.status, u.linked_id, u.fire_date, u.fire_reason,
+					u.last_name, u.first_name, u.middle_name, u.email, u.contact,
+					u.bio, u.tagline,
+					u.profile_locked, u.profile_lock_reason, u.profile_locked_by,
+					u.muted, u.mute_reason, u.muted_by))
 				.ToListAsync();
 		}
 
@@ -205,6 +216,19 @@ ORDER BY c.column_id";
 				user.linked_id = saved.LinkedId;
 				user.fire_date = saved.FireDate;
 				user.fire_reason = saved.FireReason;
+				user.last_name = saved.LastName;
+				user.first_name = saved.FirstName;
+				user.middle_name = saved.MiddleName;
+				user.email = saved.Email;
+				user.contact = saved.Contact;
+				user.bio = saved.Bio;
+				user.tagline = saved.Tagline;
+				user.profile_locked = saved.ProfileLocked;
+				user.profile_lock_reason = saved.ProfileLockReason;
+				user.profile_locked_by = saved.ProfileLockedBy;
+				user.muted = saved.Muted;
+				user.mute_reason = saved.MuteReason;
+				user.muted_by = saved.MutedBy;
 			}
 
 			await db.SaveChangesAsync();

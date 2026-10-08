@@ -1,5 +1,5 @@
 @page "/admin/news/delete"
-@attribute [Authorize(Policy = "ManageData")]
+@attribute [Authorize(Policy = "Moderation")]
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @inject IDbContextFactory<AcademyAgainContext> DbFactory

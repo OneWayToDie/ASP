@@ -1,0 +1,529 @@
+@page "/moderation/users"
+@attribute [Authorize(Policy = "Moderation")]
+@rendermode InteractiveServer
+@using Microsoft.EntityFrameworkCore
+@using AcademyAgain.Models
+@using AcademyAgain.Services
+@using AcademyAgain.Helpers
+@using Microsoft.AspNetCore.Components.Authorization
+@inject IDbContextFactory<AcademyAgainContext> DbFactory
+@inject ModerationService Moderation
+@inject CurrentUser CurrentUser
+@inject AuthenticationStateProvider Auth
+@inject IJSRuntime Js
+
+<PageTitle>Контроль пользователей</PageTitle>
+
+<div class="list-header">
+    <h1>Контроль пользователей</h1>
+    <div class="list-actions">
+        <a class="btn btn-outline-secondary" href="admin/audit">Журнал аудита</a>
+    </div>
+</div>
+
+<div class="row g-2 align-items-end mb-3">
+    <div class="col-md-5">
+        <label class="form-label">Поиск</label>
+        <input class="form-control" @bind="Search" @bind:event="oninput" placeholder="логин, ФИО, email или контакт" />
+    </div>
+    <div class="col-md-4 text-secondary small align-self-center">
+        Всего пользователей: @Users.Count, найдено: @Filtered.Count()
+    </div>
+</div>
+
+@if (ActionMessage is not null)
+{
+    <div class="alert @(ActionOk ? "alert-success" : "alert-danger") py-2">@ActionMessage</div>
+}
+
+@if (Edit is not null && EditingUser is not null)
+{
+    <div class="mod-edit card mb-4">
+        <div class="mod-banner @ModBannerCss(EditingUser.role_id)"></div>
+        <div class="mod-head">
+            <div class="mod-avatar-area">
+                <div class="profile-avatar-ring @ModRingCss(EditingUser.role_id)">
+                    @if (PreviewSrc is not null)
+                    {
+                        <img class="photo-large" src="@PreviewSrc" alt="Аватар" />
+                    }
+                    else
+                    {
+                        <div class="photo-empty-large mod-initials @ModInitialsCss(EditingUser.role_id)">@Initials(EditingUser)</div>
+                    }
+                </div>
+                <div class="mod-photo-actions">
+                    <label class="btn btn-sm btn-outline-secondary mod-photo-label">
+                        <span>@(NewPhoto is not null ? "Заменить фото" : "Сменить фото")</span>
+                        <InputFile OnChange="OnPhotoSelectedAsync" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" />
+                    </label>
+                    <button type="button" class="btn btn-sm @(ClearPhoto ? "btn-outline-success" : "btn-outline-danger")" @onclick="ToggleClearPhoto">
+                        @(ClearPhoto ? "Вернуть фото" : "Убрать фото")
+                    </button>
+                    @if (NewPhoto is not null && !ClearPhoto)
+                    {
+                        <span class="badge text-bg-success">новое фото выбрано</span>
+                    }
+                </div>
+            </div>
+
+            <div class="mod-head-info">
+                <h3>@EditingUser.last_name @EditingUser.first_name @EditingUser.middle_name</h3>
+                <p class="mod-head-sub">@EditingUser.username · ID @EditingUser.user_id</p>
+                <p class="mod-head-badges">
+                    <span class="badge @ModRoleCss(EditingUser.role_id)">@RoleText(EditingUser.role_id)</span>
+                    @if (EditingUser.status == 1)
+                    {
+                        <span class="badge text-bg-success">Активен</span>
+                    }
+                    else if (EditingUser.status == 0)
+                    {
+                        <span class="badge text-bg-warning">Ожидает подтверждения</span>
+                    }
+                    else if (EditingUser.status == 2)
+                    {
+                        <span class="badge text-bg-danger">Заблокирован</span>
+                    }
+                    @if (EditingUser.profile_locked)
+                    {
+                        <span class="badge text-bg-dark" title="@EditingUser.profile_lock_reason">Профиль закрыт</span>
+                    }
+                    @if (EditingUser.muted)
+                    {
+                        <span class="badge text-bg-dark" title="@EditingUser.mute_reason">Не общается</span>
+                    }
+                    @if (EditingUser.fire_date is not null)
+                    {
+                        <span class="badge text-bg-secondary">Уволен</span>
+                    }
+                </p>
+                @if (!string.IsNullOrWhiteSpace(EditingUser.tagline))
+                {
+                    <p class="mod-head-tagline">«@EditingUser.tagline»</p>
+                }
+                <p class="mod-head-contacts">@(EditingUser.email ?? "email не указан") · @(EditingUser.contact ?? "контакта нет")</p>
+            </div>
+
+            <button class="btn btn-sm btn-outline-secondary mod-close" @onclick="CloseEdit">Закрыть</button>
+        </div>
+
+        <div class="mod-body">
+            @if (EditError is not null)
+            {
+                <div class="alert alert-danger py-2">@EditError</div>
+            }
+
+            <div class="profile-sections">
+                <div class="profile-section">
+                    <h3>Контакты</h3>
+                    <div class="row g-2">
+                        <div class="col-md-4">
+                            <label class="form-label">Фамилия</label>
+                            <input class="form-control" @bind="Edit.LastName" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Имя</label>
+                            <input class="form-control" @bind="Edit.FirstName" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Отчество</label>
+                            <input class="form-control" @bind="Edit.MiddleName" />
+                        </div>
+                    </div>
+                    <div class="row g-2 mt-1">
+                        <div class="col-md-6">
+                            <label class="form-label">Email</label>
+                            <input class="form-control" @bind="Edit.Email" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Контакт</label>
+                            <input class="form-control" @bind="Edit.Contact" />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="profile-section">
+                    <h3>О себе и девиз</h3>
+                    <div class="mb-2">
+                        <label class="form-label">Девиз / статус</label>
+                        <input class="form-control" maxlength="80" @bind="Edit.Tagline" placeholder="Например: «Учу алгоритмы и пишу код»" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">О себе</label>
+                        <textarea class="form-control" rows="4" maxlength="300" @bind="Edit.Bio" placeholder="Расскажите о себе, своих интересах и целях…"></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <div class="profile-actions">
+                <button class="btn btn-primary" @onclick="SaveProfileAsync">Сохранить профиль</button>
+                <button class="btn btn-outline-secondary" @onclick="CloseEdit">Отмена</button>
+            </div>
+        </div>
+    </div>
+}
+
+@foreach (var group in Filtered)
+{
+    <h3 class="form-section-title">@RoleText(group.RoleId) — @group.Users.Count</h3>
+    @foreach (var user in group.Users)
+    {
+        <div class="card mb-2 user-card">
+            <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
+                @if (user.photo is { Length: > 0 })
+                {
+                    <img src="@Photo.DataSrc(user.photo)" alt="" style="height:36px;width:36px;border-radius:50%;object-fit:cover" />
+                }
+                else
+                {
+                    <span class="badge text-bg-secondary" style="width:36px;height:36px;border-radius:50%;line-height:36px;text-align:center">@Initials(user)</span>
+                }
+                <div class="me-auto">
+                    <div class="fw-semibold">
+                        @user.last_name @user.first_name @user.middle_name
+                        <span class="text-secondary fw-normal">(@user.username)</span>
+                    </div>
+                    <div class="small text-secondary">
+                        @(user.email ?? "—") · @(user.contact ?? "нет контакта")
+                    </div>
+                </div>
+
+                @if (user.status == 0)
+                {
+                    <span class="badge text-bg-warning">Ожидает</span>
+                }
+                else if (user.status == 2)
+                {
+                    <span class="badge text-bg-danger">Заблокирован</span>
+                }
+                @if (user.fire_date is not null)
+                {
+                    <span class="badge text-bg-secondary">Уволен</span>
+                }
+                @if (user.profile_locked)
+                {
+                    <span class="badge text-bg-dark" title="@user.profile_lock_reason">Профиль закрыт</span>
+                }
+                @if (user.muted)
+                {
+                    <span class="badge text-bg-dark" title="@user.mute_reason">Не общается</span>
+                }
+
+                @if (CanTouch(user))
+                {
+                    <button class="btn btn-sm btn-outline-primary" @onclick="() => OpenEdit(user)">Профиль</button>
+
+                    @if (user.profile_locked)
+                    {
+                        <button class="btn btn-sm btn-outline-warning" @onclick="() => ToggleProfileLockAsync(user)">Открыть профиль</button>
+                    }
+                    else
+                    {
+                        <button class="btn btn-sm btn-outline-warning" @onclick="() => ToggleProfileLockAsync(user)">Закрыть профиль</button>
+                    }
+
+                    @if (ModerationService.IsMuteable(user.role_id))
+                    {
+                        @if (user.muted)
+                        {
+                            <button class="btn btn-sm btn-outline-success" @onclick="() => ToggleMuteAsync(user)">Разглушить</button>
+                        }
+                        else
+                        {
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => ToggleMuteAsync(user)">Заглушить</button>
+                        }
+                    }
+
+                    @if (user.status == 2)
+                    {
+                        <button class="btn btn-sm btn-outline-success" @onclick="() => ToggleStatusAsync(user)">Разблокировать</button>
+                    }
+                    else
+                    {
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => ToggleStatusAsync(user)">Заблокировать</button>
+                    }
+                }
+                else
+                {
+                    <span class="small text-secondary">только админ</span>
+                }
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private List<User> Users = [];
+    private string Search = string.Empty;
+    private bool IsAdmin;
+    private int EditingId;
+    private User? EditingUser;
+    private ProfileEdit? Edit;
+    private string? EditError;
+    private byte[]? NewPhoto;
+    private bool ClearPhoto;
+    private string? ActionMessage;
+    private bool ActionOk;
+
+    /// <summary>Что показывать в кольце: уже сохранённое фото, новый выбор или инициалы.</summary>
+    private string? PreviewSrc =>
+        ClearPhoto
+            ? null
+            : NewPhoto is not null
+                ? Photo.DataSrc(NewPhoto)
+                : EditingUser?.photo is { Length: > 0 } photo
+                    ? Photo.DataSrc(photo)
+                    : null;
+
+    private void ToggleClearPhoto()
+    {
+        ClearPhoto = !ClearPhoto;
+        if (ClearPhoto)
+        {
+            NewPhoto = null;
+        }
+    }
+
+    private static string ModRoleCss(int roleId) => roleId switch
+    {
+        1 => "text-bg-danger", 4 => "text-bg-info",
+        2 => "text-bg-primary", 3 => "text-bg-success", 5 => "text-bg-warning",
+        _ => "text-bg-secondary"
+    };
+
+    private static string ModBannerCss(int roleId) => roleId switch
+    {
+        1 => "mod-banner-admin", 4 => "mod-banner-moderator",
+        2 => "mod-banner-teacher", 3 => "mod-banner-student", 5 => "mod-banner-candidate",
+        _ => "mod-banner-default"
+    };
+
+    private static string ModRingCss(int roleId) => roleId switch
+    {
+        1 => "mod-ring-admin", 4 => "mod-ring-moderator",
+        2 => "mod-ring-teacher", 3 => "mod-ring-student", 5 => "mod-ring-candidate",
+        _ => "mod-ring-default"
+    };
+
+    private static string ModInitialsCss(int roleId) => roleId switch
+    {
+        1 => "mod-initials-admin", 4 => "mod-initials-moderator",
+        2 => "mod-initials-teacher", 3 => "mod-initials-student", 5 => "mod-initials-candidate",
+        _ => "mod-initials-default"
+    };
+
+    private IEnumerable<(int RoleId, List<User> Users)> Filtered =>
+        Users
+            .Where(u => Matches(u))
+            .GroupBy(u => u.role_id)
+            .OrderBy(g => g.Key)
+            .Select(g => (g.Key, g.OrderBy(u => u.status).ThenBy(u => u.last_name).ToList()));
+
+    private bool Matches(User u)
+    {
+        if (string.IsNullOrWhiteSpace(Search))
+        {
+            return true;
+        }
+        var q = Search.Trim();
+        return u.username.Contains(q, StringComparison.OrdinalIgnoreCase)
+            || u.last_name.Contains(q, StringComparison.OrdinalIgnoreCase)
+            || u.first_name.Contains(q, StringComparison.OrdinalIgnoreCase)
+            || (u.middle_name?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
+            || (u.email?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
+            || (u.contact?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false);
+    }
+
+    /// <summary>Аккаунт администратора правит только админ — и здесь, и в сервисе.</summary>
+    private bool CanTouch(User user) => IsAdmin || user.role_id != 1;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await Auth.GetAuthenticationStateAsync();
+        IsAdmin = authState.User.IsInRole("admin");
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        Users = await db.Users.AsNoTracking().ToListAsync();
+    }
+
+    private void OpenEdit(User user)
+    {
+        EditingId = user.user_id;
+        EditingUser = user;
+        EditError = null;
+        NewPhoto = null;
+        ClearPhoto = false;
+        Edit = new ProfileEdit
+        {
+            LastName = user.last_name,
+            FirstName = user.first_name,
+            MiddleName = user.middle_name,
+            Email = user.email,
+            Contact = user.contact,
+            Bio = user.bio,
+            Tagline = user.tagline
+        };
+    }
+
+    private void CloseEdit()
+    {
+        EditingId = 0;
+        EditingUser = null;
+        Edit = null;
+        EditError = null;
+        NewPhoto = null;
+        ClearPhoto = false;
+    }
+
+    private async Task OnPhotoSelectedAsync(InputFileChangeEventArgs e)
+    {
+        EditError = null;
+        var file = e.File;
+        if (file is null)
+        {
+            return;
+        }
+        if (file.Size > 5_000_000)
+        {
+            EditError = "Файл слишком большой (максимум 5 МБ).";
+            return;
+        }
+        byte[] bytes;
+        await using (var ms = new MemoryStream())
+        {
+            await file.OpenReadStream(5_000_000).CopyToAsync(ms);
+            bytes = ms.ToArray();
+        }
+        if (Photo.DataSrc(bytes) is null)
+        {
+            EditError = "Неподдерживаемый формат изображения.";
+            return;
+        }
+        NewPhoto = bytes;
+        ClearPhoto = false;
+    }
+
+    private async Task SaveProfileAsync()
+    {
+        if (Edit is null || EditingUser is null)
+        {
+            return;
+        }
+        var actorId = await CurrentUser.GetIdAsync();
+        Edit.Photo = NewPhoto;
+        Edit.ClearPhoto = ClearPhoto;
+        var result = await Moderation.EditProfileAsync(actorId ?? 0, EditingUser.user_id, Edit);
+        ActionOk = result.Ok;
+        ActionMessage = result.Message;
+        if (result.Ok)
+        {
+            CloseEdit();
+            await ReloadAsync();
+        }
+        else
+        {
+            EditError = result.Message;
+        }
+    }
+
+    /// <summary>
+    /// Закрыть/открыть заполнение профиля. Причину спрашиваем через prompt —
+    /// как увольнение в UserManager: причина нужна один раз, а поле в строке
+    /// целиком съело бы компоновку.
+    /// </summary>
+    private async Task ToggleProfileLockAsync(User user)
+    {
+        ActionMessage = null;
+        if (user.profile_locked)
+        {
+            var actorId = await CurrentUser.GetIdAsync();
+            var result = await Moderation.SetProfileLockAsync(actorId ?? 0, user.user_id, false, null);
+            ActionOk = result.Ok;
+            ActionMessage = result.Message;
+        }
+        else
+        {
+            var reason = await Js.InvokeAsync<string?>(
+                "prompt", $"Причина закрытия профиля для {user.username}", string.Empty);
+            if (string.IsNullOrWhiteSpace(reason))
+            {
+                return;
+            }
+            var actorId = await CurrentUser.GetIdAsync();
+            var result = await Moderation.SetProfileLockAsync(actorId ?? 0, user.user_id, true, reason);
+            ActionOk = result.Ok;
+            ActionMessage = result.Message;
+        }
+        await ReloadAsync();
+        if (EditingUser?.user_id == user.user_id)
+        {
+            OpenEdit(Users.First(u => u.user_id == user.user_id));
+        }
+    }
+
+    private async Task ToggleMuteAsync(User user)
+    {
+        ActionMessage = null;
+        if (user.muted)
+        {
+            var actorId = await CurrentUser.GetIdAsync();
+            var result = await Moderation.SetMuteAsync(actorId ?? 0, user.user_id, false, null);
+            ActionOk = result.Ok;
+            ActionMessage = result.Message;
+        }
+        else
+        {
+            var reason = await Js.InvokeAsync<string?>(
+                "prompt", $"Причина заглушки общения для {user.username}", string.Empty);
+            if (string.IsNullOrWhiteSpace(reason))
+            {
+                return;
+            }
+            var actorId = await CurrentUser.GetIdAsync();
+            var result = await Moderation.SetMuteAsync(actorId ?? 0, user.user_id, true, reason);
+            ActionOk = result.Ok;
+            ActionMessage = result.Message;
+        }
+        await ReloadAsync();
+    }
+
+    private async Task ToggleStatusAsync(User user)
+    {
+        ActionMessage = null;
+        var label = user.status == 2 ? $"Разблокировать {user.username}?" : $"Заблокировать {user.username}? Вход закроется сразу.";
+        if (!await Js.InvokeAsync<bool>("confirm", label))
+        {
+            return;
+        }
+        var actorId = await CurrentUser.GetIdAsync();
+        var result = await Moderation.SetStatusAsync(actorId ?? 0, user.user_id, user.status == 2 ? 1 : 2);
+        ActionOk = result.Ok;
+        ActionMessage = result.Message;
+        await ReloadAsync();
+    }
+
+    private static string Initials(User user) =>
+        (user.first_name.Length > 0 ? user.first_name[0].ToString() : "?")
+        + (user.last_name.Length > 0 ? user.last_name[0].ToString() : string.Empty);
+
+    private static string RoleText(int roleId) => roleId switch
+    {
+        1 => "Администратор",
+        2 => "Преподаватель",
+        3 => "Студент",
+        4 => "Модератор",
+        5 => "Абитуриент",
+        6 => "Соискатель",
+        7 => "Поддержка",
+        8 => "Бухгалтер",
+        9 => "Маркетинг",
+        10 => "Тьютор",
+        11 => "Инженер",
+        12 => "Работодатель",
+        _ => $"Роль {roleId}"
+    };
+}

@@ -190,7 +190,7 @@
             </div>
         }
 
-        <AuthorizeView Roles="admin,moderator,accountant,employer">
+        <AuthorizeView Roles="admin,accountant,employer">
             <div class="nav-group-title px-3">Финансы</div>
             <div class="nav-item px-3">
                 <NavLink class="nav-link" href="admin/payroll">
@@ -291,6 +291,17 @@
             </div>
         }
 
+        @if (IsModeration)
+        {
+            <div class="nav-group-title px-3">Контроль</div>
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="moderation/users">
+                    <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><path d="M2.5 13c.3-2.2 1.9-3.4 3.5-3.4S9.2 10.8 9.5 13"/><path d="M11 10.5h3.5M12.75 8.75v3.5"/></svg>
+                    <span class="nav-label">Контроль пользователей</span>
+                </NavLink>
+            </div>
+        }
+
         <AuthorizeView Roles="admin,moderator">
             <div class="nav-group-title px-3">Администрирование</div>
             <div class="nav-item px-3">
@@ -299,36 +310,38 @@
                     <span class="nav-label">Новости</span>
                 </NavLink>
             </div>
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="admin/candidates">
-                    <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M5.5 6h5M5.5 8.5h3M5.5 11h2"/></svg>
-                    <span class="nav-label">Заявки</span>
-                </NavLink>
-            </div>
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="admin/vacancies">
-                    <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M6 3.5v1a2 2 0 0 0 4 0v-1M5.5 6.5h.01M10.5 6.5h.01"/></svg>
-                    <span class="nav-label">Вакансии</span>
-                </NavLink>
-            </div>
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="admin/semesters">
-                    <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11.5" rx="1.5"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg>
-                    <span class="nav-label">Семестры</span>
-                </NavLink>
-            </div>
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="admin/session">
-                    <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v2M8 11.5v2M2.5 8h2M11.5 8h2M4 4l1.4 1.4M10.6 10.6 12 12M12 4l-1.4 1.4M5.4 10.6 4 12"/><circle cx="8" cy="8" r="2.2"/></svg>
-                    <span class="nav-label">Правила сессии</span>
-                </NavLink>
-            </div>
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="admin/users">
-                    <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><path d="M2.5 13c.3-2.2 1.9-3.4 3.5-3.4S9.2 10.8 9.5 13"/><path d="M11 6.5h3M12.5 5v3"/></svg>
-                    <span class="nav-label">Пользователи</span>
-                </NavLink>
-            </div>
+            <AuthorizeView Roles="admin" Context="adminSection">
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="admin/candidates">
+                        <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M5.5 6h5M5.5 8.5h3M5.5 11h2"/></svg>
+                        <span class="nav-label">Заявки</span>
+                    </NavLink>
+                </div>
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="admin/vacancies">
+                        <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M6 3.5v1a2 2 0 0 0 4 0v-1M5.5 6.5h.01M10.5 6.5h.01"/></svg>
+                        <span class="nav-label">Вакансии</span>
+                    </NavLink>
+                </div>
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="admin/semesters">
+                        <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11.5" rx="1.5"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg>
+                        <span class="nav-label">Семестры</span>
+                    </NavLink>
+                </div>
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="admin/session">
+                        <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v2M8 11.5v2M2.5 8h2M11.5 8h2M4 4l1.4 1.4M10.6 10.6 12 12M12 4l-1.4 1.4M5.4 10.6 4 12"/><circle cx="8" cy="8" r="2.2"/></svg>
+                        <span class="nav-label">Правила сессии</span>
+                    </NavLink>
+                </div>
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="admin/users">
+                        <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><path d="M2.5 13c.3-2.2 1.9-3.4 3.5-3.4S9.2 10.8 9.5 13"/><path d="M11 6.5h3M12.5 5v3"/></svg>
+                        <span class="nav-label">Пользователи</span>
+                    </NavLink>
+                </div>
+            </AuthorizeView>
             <div class="nav-item px-3">
                 <NavLink class="nav-link" href="admin/audit">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h7a1 1 0 0 1 1 1v10l-2-1.5-2 1.5-2-1.5-2 1.5v-10a1 1 0 0 1 1-1Z"/><path d="M6 6h4M6 8.5h4"/></svg>
@@ -443,17 +456,18 @@
     private bool IsTeacherCandidate;
     private bool IsTeaching;
     private bool IsManageData;
+    private bool IsModeration;
     private bool IsTeacherLoad;
     private bool IsStudent;
     private bool IsTeacher;
     private bool IsAccountant;
 
     private bool HasCabinet =>
-        IsManageData || IsStudent || IsTeacher || IsAccountant ||
+        IsManageData || IsModeration || IsStudent || IsTeacher || IsAccountant ||
         IsCandidate || IsTeacherCandidate;
 
     private string CabinetLink =>
-        IsManageData ? "dashboard"
+        IsManageData || IsModeration ? "dashboard"
         : IsStudent ? "student"
         : IsTeacher ? "teacher"
         : IsAccountant ? "accountant"
@@ -468,8 +482,11 @@
         IsExternalUser = authState.User.IsInRole("candidate") || authState.User.IsInRole("teacher_candidate");
         IsCandidate = authState.User.IsInRole("candidate");
         IsTeacherCandidate = authState.User.IsInRole("teacher_candidate");
-        IsTeaching = authState.User.IsInRole("admin") || authState.User.IsInRole("moderator") || authState.User.IsInRole("teacher");
-        IsManageData = authState.User.IsInRole("admin") || authState.User.IsInRole("moderator");
+        // Модератор занимается порядком на сайте: без учебного процесса,
+        // справочников, финансов и отчётов — только Moderation-страницы.
+        IsTeaching = authState.User.IsInRole("admin") || authState.User.IsInRole("teacher");
+        IsManageData = authState.User.IsInRole("admin");
+        IsModeration = authState.User.IsInRole("admin") || authState.User.IsInRole("moderator");
         IsTeacherLoad = IsManageData
             || authState.User.IsInRole("teacher")
             || authState.User.IsInRole("accountant")

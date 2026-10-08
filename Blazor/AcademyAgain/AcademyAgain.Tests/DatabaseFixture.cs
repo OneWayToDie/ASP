@@ -45,6 +45,10 @@ namespace AcademyAgain.Tests
 		public VacancyService Vacancies(string username)
 			=> new(Factory, AuditFor(username));
 
+		/// <summary>Контроль пользователей (ЧАСТЬ 16).</summary>
+		public ModerationService Moderations(string username)
+			=> new(Factory, AuditFor(username));
+
 		public StudentPaymentService Payments(string username)
 		{
 			var user = CurrentUserFor(username);

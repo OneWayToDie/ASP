@@ -1,6 +1,6 @@
 @page "/admin/news/create"
 @page "/admin/news/edit"
-@attribute [Authorize(Policy = "ManageData")]
+@attribute [Authorize(Policy = "Moderation")]
 @rendermode InteractiveServer
 @using System.ComponentModel.DataAnnotations
 @using Microsoft.EntityFrameworkCore

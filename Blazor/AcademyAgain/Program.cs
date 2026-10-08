@@ -26,6 +26,7 @@ builder.Services.AddScoped<AcademyAgain.Services.DismissalService>();
 builder.Services.AddScoped<AcademyAgain.Services.StudentCardService>();
 builder.Services.AddScoped<AcademyAgain.Services.StudyScopeService>();
 builder.Services.AddScoped<AcademyAgain.Services.HomeworkService>();
+builder.Services.AddScoped<AcademyAgain.Services.ModerationService>();
 builder.Services.AddScoped<AcademyAgain.Helpers.CurrentUser>();
 builder.Services.AddScoped<AcademyAgain.Helpers.PayrollPeriodMemory>();
 builder.Services.AddScoped<AcademyAgain.Helpers.AuditLogger>();
@@ -68,20 +69,24 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     });
 builder.Services.AddAuthorization(options =>
 {
-    options.AddPolicy("ManageData", policy => policy.RequireRole("admin", "moderator"));
-    options.AddPolicy("Recruiting", policy => policy.RequireRole("admin", "moderator", "employer"));
+    // ManageData — только админ. Модератор занимается порядком на сайте
+    // и ходит через Moderation (контроль пользователей, новости, аудит,
+    // корзина, дашборд), а не по справочникам и учебному процессу.
+    options.AddPolicy("ManageData", policy => policy.RequireRole("admin"));
+    options.AddPolicy("Moderation", policy => policy.RequireRole("admin", "moderator"));
+    options.AddPolicy("Recruiting", policy => policy.RequireRole("admin", "employer"));
     options.AddPolicy("EmployerOps", policy => policy.RequireRole("admin", "employer"));
-    options.AddPolicy("TeacherLoadAccess", policy => policy.RequireRole("admin", "moderator", "teacher", "accountant", "employer"));
-    options.AddPolicy("Teaching", policy => policy.RequireRole("admin", "moderator", "teacher"));
+    options.AddPolicy("TeacherLoadAccess", policy => policy.RequireRole("admin", "teacher", "accountant", "employer"));
+    options.AddPolicy("Teaching", policy => policy.RequireRole("admin", "teacher"));
     // Окна учебного процесса в режиме просмотра: студент видит свою группу,
     // страницы записи (create/edit/delete) остаются под Teaching.
-    options.AddPolicy("StudyProcessView", policy => policy.RequireRole("admin", "moderator", "teacher", "student"));
+    options.AddPolicy("StudyProcessView", policy => policy.RequireRole("admin", "teacher", "student"));
     options.AddPolicy("MarketingAccess", policy => policy.RequireRole("admin", "marketing"));
     options.AddPolicy("TutorAccess", policy => policy.RequireRole("admin", "tutor"));
     options.AddPolicy("AdminOnly", policy => policy.RequireRole("admin"));
     options.AddPolicy("SupportOnly", policy => policy.RequireRole("admin", "moderator", "support"));
     options.AddPolicy("PlatformOps", policy => policy.RequireRole("admin", "engineer"));
-    options.AddPolicy("Payroll", policy => policy.RequireRole("admin", "moderator", "accountant", "employer"));
+    options.AddPolicy("Payroll", policy => policy.RequireRole("admin", "accountant", "employer"));
     options.AddPolicy("PayrollMoney", policy => policy.RequireRole("admin", "accountant"));
     options.AddPolicy("AccountantPanel", policy => policy.RequireRole("admin", "accountant"));
     });

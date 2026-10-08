@@ -76,6 +76,13 @@ namespace AcademyAgain.Components.Support
 				return null;
 			}
 
+			// Мягкая заглушка из «Контроля пользователей»: вход разрешён,
+			// но писать нельзя — как и при запрете на конкретный чат.
+			if (user.muted)
+			{
+				return null;
+			}
+
 			if (chat.user_id == user.user_id)
 			{
 				if (await db.SupportBans.AnyAsync(b => b.chat_id == chatId))

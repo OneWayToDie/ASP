@@ -243,25 +243,42 @@ HTTP-запросами по всем ролям). Контрольная сум
 
 
 --- записано 07.10.2026, ТЕКУЩИЙ ФРОНТИР (перекрывает
-    список выше от 06.10.2026, вторая сессия) ---
+    список выше от 06.10.2026, вторая сессия; дополнен 08.10.2026) ---
 
 ЧАСТЬ 14 ЗАПИСАНА — замена таблиц на списки-карточки (DataList).
 Фаза 0 (пилот: /groups, /reports/attendance, /admin/vacancies) и
 Фаза 1 (15 QuickGrid-страниц -> карточки) выполнены: сборка 0/0,
 тесты 386/386, смоук 17/17. Остаток Ф2-4 расписан в части 14.
 
+ЧАСТЬ 16 ВЫПОЛНЕНА 08.10.2026 — «Контроль пользователей» и сужение
+роли модератора (детали — в части 16): страница /moderation/users,
+мягкие флаги profile_locked/muted, перенесённый бан, закрытие
+модератору ~75 лишних страниц, VacancyService без модератора.
+Сборка 0/0, тесты 422/422, HTTP-смоук 25/25.
+ВТОРАЯ ПРАВКА 08.10 (по факту просмотра заказчиком): портфолио
+модератору убрано совсем (Edit/Delete — только админ, блок
+«Портфолио» убран из карточки), панель редактирования профиля
+перерисована в стиле Profile (баннер по роли, кольцо с живым
+превью, секции) — новый ControlUsers.razor.css; верификация та же
+(0/0, 422/422, смоук 25/25 + вручную: модератору /portfolio/edit
+-> notfound, админу -> 200).
+
 ПРИОРИТЕТЫ (подробно — ЧАСТЬ 15):
 
   П0  РУЧНОЙ ПРОГОН ЛК (первый, обязательный): заказчик обходит
       в браузере все 12 ЛК + публичку, я правлю по факту — так же,
-      как утром 07.10. Включает зависшие чекпоинты: маркетолог и
-      тьютор вживую (7), сценарий увольнения (9), оплата обучения
-      под accountant1/employer1. Отдельно — 15 конвертированных
-      страниц Фазы 1: чипы сортировки, поиск/фильтры, пагинация,
-      ПКМ-меню, пустые состояния; точечно /grades (селекты),
-      /students (фото), /schedules (фильтры), /admin/vacancies
-      (отступы). Критерий выхода: 12 ЛК пройдены, основные ошибки
-      закрыты, сборка 0/0 + 386/386. Только потом П1.
+      как утром 07.10. Статус 08.10: админ пройден; модератор
+      найдены дефекты -> закрыты чАСТЬЮ 16, заказчик проходит
+      ЕГО ПОВТОРНО; после повторного прогона модератора из П0
+      убрать админа и модератора (останется 10 ролей). Включает
+      зависшие чекпоинты: маркетолог и тьютор вживую (7), сценарий
+      увольнения (9), оплата обучения под accountant1/employer1.
+      Отдельно — 15 конвертированных страниц Фазы 1: чипы
+      сортировки, поиск/фильтры, пагинация, ПКМ-меню, пустые
+      состояния; точечно /grades (селекты), /students (фото),
+      /schedules (фильтры), /admin/vacancies (отступы). Критерий
+      выхода: 12 ЛК пройдены, основные ошибки закрыты, сборка 0/0
+      + тесты зелёные. Только потом П1.
   П1  Фазы 2-4 замены таблиц (9 + ~15 + ~20 страниц, части
       14.3-14.5).
   П2  Центр уведомлений: колокольчик + события (новая оценка,
@@ -389,12 +406,59 @@ TeacherArea/Journal) остаются сетками.
              OnChanged)
   Новые:     Components/Shared/DataList.razor,
              Components/Shared/ListSort.cs
-  Страницы Ф1 (QuickGrid -> карточки, все Index.razor):
-             directions, disciplines, dependentdisciplines,
-             requireddisciplines, disciplinesdirectionsrelations,
-             teachersdisciplinesrelations, completedisciplines,
-             holidays, daysoffs, attendances, exams, grades,
-             schedules, admin/news, students
+   Страницы Ф1 (QuickGrid -> карточки, все Index.razor):
+              directions, disciplines, dependentdisciplines,
+              requireddisciplines, disciplinesdirectionsrelations,
+              teachersdisciplinesrelations, completedisciplines,
+              holidays, daysoffs, attendances, exams, grades,
+              schedules, admin/news, students
+
+ПРАВКИ 08.10.2026 (ЧАСТЬ 16 — контроль пользователей и сужение
+модератора):
+  ЧАСТЬ 16   — НОВАЯ: страница /moderation/users, мягкие флаги,
+               перенесённый бан, закрытие модератору чужих экранов,
+               VacancyService без модератора
+  КУДА ИДТИ  — ТЕКУЩИЙ ФРОНТИР дополнен: ЧАСТЬ 16 выполнена,
+               П0 (модератор пройти повторно, потом убрать
+               админа и модератора из П0)
+  ЖУРНАЛ     — запись об итерации
+  Изменено:  Program.cs (политики: ManageData=admin, Moderation=
+               admin+moderator, Recruiting/TeacherLoadAccess/
+               Teaching/StudyProcessView/Payroll — модератор
+               убран; DI ModerationService), Models/User.cs (6
+               полей модерации), Layout/NavMenu.razor (блок
+               «Контроль», раздел «Администрирование» под admin),
+               Services/ModerationService.cs (новый), Services/
+               VacancyService.cs (RecruiterRoleIds={1,12}),
+               Support/ChatHub.cs (проверка muted в SendMessage),
+               Pages/Profile.razor (lock-баннер + 6 server-side
+               проверок), Pages/AdminPages/Dashboard.razor,
+               AuditLog.razor, Trash.razor, News*.razor ( ->
+               Moderation), AdminPages/Users.razor ( -> AdminOnly),
+                Pages/ProjectPages/Edit.razor, Delete.razor
+                (оверрайд ТОЛЬКО admin — портфолио модератору
+                убрано, правка по факту),
+                Pages/ModerationPages/ControlUsers.razor (панель
+                редактирования перерисована в стиле Profile:
+                баннер по роли, кольцо с live-превью, секции)
+  Новые:     Pages/ModerationPages/ControlUsers.razor
+               (/moderation/users, Moderation)
+               Pages/ModerationPages/ControlUsers.razor.css
+               (изолированные стили панели в стиле профиля)
+               Migrations/20261008162629_ModerationFlags.cs
+               Tests/ModerationServiceTests.cs (~20 тестов)
+  Тесты:     AuthorizationTests (новые 403-кейсы модератора,
+               /moderation/users для admin+moderator),
+               VacancyServiceTests, DismissalServiceTests
+               (рекрутер вместо модератора), DatabaseFixture.
+               Moderations(), TestDatabase (UserSnapshot
+               расширен) — всего 422/422
+  Смоук:     smoke-moderation.ps1 25/25 (запуск -> смоук ->
+               остановка сервера) + вручную на живом сервере:
+               модератор /portfolio/edit,delete -> 302 notfound,
+               админ -> 200 с формой; изолированные стили в
+               бандле отдаются (mod-banner, mod-ring, user-card)
+
 
 
 
@@ -3635,8 +3699,166 @@ QuickGrid и рукописными таблицами заменить их н�
 
 
 ================================================================================
+ЧАСТЬ 16. КОНТРОЛЬ ПОЛЬЗОВАТЕЛЕЙ И СУЖЕНИЕ РОЛИ МОДЕРАТОРА
+================================================================================
+
+16.0 ПОСТАНОВКА (08.10.2026, решение заказчика — четыре пункта):
+     1) старый UserManager.razor (управление пользователями) остаётся
+        ТОЛЬКО у администратора; перенесённый туда из него БАН
+        (/admin/users -> /moderation/users) живёт в новой странице;
+     2) /admin/candidates модератору убрать, новости оставить;
+     3) стоп-слова в чате — только ручная правка админом,
+        автофильтра НЕТ (модерация вручную);
+     4) после ручного прогона модератора заказчиком убрать
+        admin+moderator из П0 (см. фронтир).
+
+16.1 Политики (Program.cs):
+     ManageData=admin; Moderation=admin,moderator (НОВАЯ);
+     Recruiting=admin,employer; TeacherLoadAccess=admin,teacher,
+     accountant,employer; Teaching=admin,teacher;
+     StudyProcessView=admin,teacher,student; Payroll=admin,
+     accountant,employer; SupportOnly=admin,moderator,support.
+     DI: AddScoped<ModerationService>().
+     На Moderation переведены: /dashboard, /admin/news*, /admin/audit,
+     /admin/trash, /support; /admin/users -> AdminOnly.
+     Навигация (NavMenu.razor): блок «Контроль» -> moderation/users,
+     «Администрирование» — вложенный AuthorizeView под admin,
+     «Финансы» admin,accountant,employer.
+
+16.2 Модель: Models/User.cs +6 полей — profile_locked (bool),
+     profile_lock_reason, locked_at, locked_by, muted, muted_by.
+     Миграция 20261008162629_ModerationFlags (default false),
+     накат автоматически (Program.cs MigrateAsync).
+     Статусы users: 1=активен, 2=бан (отзыв входа через
+     OnValidatePrincipal), валидируются только 1|2.
+
+16.3 Сервис: Services/ModerationService.cs —
+     ModerationResult, ProfileEdit (mutable-класс: страница биндит
+     @bind), GuardAsync, EditProfileAsync, SetProfileLockAsync,
+     SetMuteAsync, SetStatusAsync; статические CanModerate/
+     IsMuteable (админ/модератор правит всех кроме admin-целей;
+     mute только роли 3/5 — студент, кандидат; lock любому не-админу;
+     себе самому — нельзя; причина обязательна при lock/mute/ban).
+     Аудит: AuditLogger.LogAsync, действия moderation.profile_edit/
+     .profile_lock/.profile_unlock/.mute/.unmute/.ban/.unban;
+     oldValue читается ДО изменения полей.
+
+16.4 Страница /moderation/users (ModerationPages/ControlUsers.razor):
+     группировка карточек по role_id (UserRow с RoleId tuple —
+     IGrouping в разметке Blazor не отбирается), фильтры по ролям/
+     поиску, правка профиля в карточке (ФИО/email/контакт/bio/
+     tagline/фото), lock/mute/ban с обязательной причиной (prompt в
+     app.js), показ причины и кто/когда. Валидация фото: ≤5 000 000
+     байт, Photo.DataSrc(bytes); лимиты bio 300, tagline 80, ФИО 50,
+     email 100 с @, contact.
+
+16.5 Чат и профиль: ChatHub.SendMessage возвращает null при muted;
+     Profile.razor — баннер «Профиль закрыт модератором» + причина,
+     скрытие кнопок фото/баннера и bio/контактов при lock, 6
+     server-side проверок (OnAvatarSelectedAsync, RemovePhotoAsync,
+     OnBannerSelectedAsync, RemoveBannerAsync, SaveBioAsync,
+     SaveContactsAsync).
+
+16.6 Портфолио и интерфейс панели (правка заказчика 08.10):
+     а) Портфолио — ТОЛЬКО админ: ProjectPages/Edit.razor и
+        Delete.razor — canModerate без moderator; из карточки
+        редактирования /moderation/users блок «Портфолио: N»
+        убран совсем (постановка: «портфолио убрать для
+        модератора»; сама витрина /portfolio остаётся общей —
+        там только свои проекты владельца). Проверено на живом
+        сервере: модератор /portfolio/edit/2 и /portfolio/delete
+        -> 302 notfound, админ -> 200 с формой.
+     б) Панель редактирования профиля перерисована в стиле
+        Profile.razor (постановка: «старомодно, слишком
+        стандартно, хотелось ближе к реальному интерфейсу
+        профиля»): новый изолированный
+        ModerationPages/ControlUsers.razor.css (важно: стили
+        Profile.razor.css из-за CSS-isolation сюда не доходят —
+        нужны свои) — градиент-баннер по роли жертвы, кольцо
+        аватара с цветом по роли, live-превью фото (выбор ->
+        кольцо, «Убрать/Вернуть фото» тумблером), шапка с
+        именем, username·ID, цветным бейджем роли, бейджами
+        статуса/lock/mute (причина в title), тэгланом; тело —
+        сетка .profile-sections: «Контакты» и «О себе и девиз»
+        (плейсхолдеры как в профиле), .profile-actions
+        (Сохранить/Отмена). Плюс hover на карточках списка
+        (.user-card: подъём + акцентная рамка).
+
+16.7 Рекрутинг: VacancyService.RecruiterRoleIds = {1,12} —
+     модератор убран из CanRecruit; увольнение (DismissalService)
+     рекрутером employer, не модератором.
+
+16.8 ТЕСТЫ 422/422: ModerationServiceTests (новый, ~20: редакти-
+     рование/валидация/lock/mute/ban/сетка ролей + helper
+     DatabaseFixture.Moderations), AuthorizationTests (модератору
+     403 на 10 чужих экранов, /moderation/users для admin+moderator,
+     аноним -> login), VacancyServiceTests (рекрутер-кейсы),
+     DismissalServiceTests (уронены кейсы модератора, добавлен
+     «не увольняет»), TestDatabase.UserSnapshot расширен (ФИО/
+     email/contact/bio/tagline + флаги модерации — Reset не чистит
+     Users, а email уникален -> mod-{Guid}@test.local).
+
+16.9 ВЕРИФИКАЦИЯ: сборка --warnaserror 0/0; dotnet test
+     AcademyAgain.Tests -> 422/422; HTTP-смоук
+     smoke-moderation.ps1 25/25 (сервер 5204: логины admin/
+     moderator1/student1, аноним->login, admin+moderator 200 с
+     маркером «Контроль пользователей», модератор 200 на 6 своих
+     страниц, модератору 302->/403 на 10 чужих, студенту 302->/403;
+     ЗАМЕЧАНИЕ: приложение редиректит запрет на /403, а не отдаёт
+     403 напрямую — в тестах другая фабрика). Смоук-скрипт
+     сохраняется UTF-8 С BOM (PowerShell 5.1 без BOM читает как
+     ANSI и кириллица в маркерах превращается в мусор).
+     Сервер после проверок остановлен, порт 5204 свободен.
+
+16.10 ОСТАЛОСЬ: ручной прогон ЛК модератором заказчиком (закрытые
+     дефекты проверены вживую) -> после этого убрать admin+moderator
+     из П0.
+
+
+================================================================================
 ИСТОРИЯ ИЗМЕНЕНИЙ ПЛАНА
 ================================================================================
+
+08.10.2026  «Контроль пользователей» + сужение роли модератора
+            (ЧАСТЬ 16). Код МЕНЯЛСЯ, этот файл меняется.
+            Постановка заказчика — 4 решения (16.0): бан и
+            управление пользователями -> только админ (перенос
+            бана на /moderation/users), /admin/candidates
+            модератору убрать (новости оставить), стоп-слова без
+            автофильтра, после прогона модератора убрать
+            admin+moderator из П0.
+            ЗАПИСАНО: ЧАСТЬ 16 (политики, модель+миграция,
+            ModerationService, страница /moderation/users,
+            ChatHub muted, lock в Profile.razor, портфолио,
+            VacancyService {1,12}), новый ПРАВКИ 08.10, фронтир
+            дополнен (ЧАСТЬ 16 выполнена, П0: модератор пройти
+            повторно). Верификация: сборка 0/0, тесты 422/422,
+            смоук 25/25; сервер остановлен.
+            ТА ЖЕ ДАТА, ВТОРАЯ ПРАВКА (после просмотра заказчиком):
+            «портфолио убрать для модератора» -> Edit/Delete
+            (оверрайд только админ), блок «Портфолио» убран из
+            карточки совсем; панель редактирования профиля
+            перерисована в стиле Profile («старомодно, стандартно;
+            ближе к реальному интерфейсу, живее») -> новый
+            ControlUsers.razor.css (изоляция: стили Profile.razor.css
+            сюда не доходят), баннер по роли, кольцо с живым
+            превью фото, секции «Контакты»/«О себе и девиз»,
+            hover на карточках списка. Проверено вживую: модератору
+            /portfolio/edit,delete -> 302 notfound, админу -> 200.
+            Снова 0/0, 422/422, смоук 25/25; сервер остановлен,
+            тестовый проект из БД удалён.
+            ДОРАБОТКА ПО ФАКТУ: выбор файла в панели выглядел
+            коряво (нативный input вылезал за контур кнопки почти
+            на колонку email) — причина: без ::deep изоляционный
+            атрибут требовался на самом <input>, а его рендерит
+            дочерний InputFile, правило не срабатывало; исправлено
+            на `.mod-photo-label ::deep input[type=file]` (как в
+            Profile.razor.css), бейдж «новое фото» центрирован,
+            колонка 134 -> 140px. Проверено в отданном бандле:
+            селектор доходит до клиента. 0/0, 422/422, смоук 25/25,
+            сервер остановлен.
+            Открытый хвост П0: ручной прогон ЛК модератором ->
+            убрать admin+moderator из П0.
 
 07.10.2026  Замена таблиц на карточки + обход ролей. Код МЕНЯЛСЯ
             (Фаза 0 и Фаза 1), этот файл меняется. Принято

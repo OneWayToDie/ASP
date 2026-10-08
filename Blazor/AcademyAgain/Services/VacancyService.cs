@@ -56,16 +56,18 @@ namespace AcademyAgain.Services
 		public const int CandidateRoleId = 6;
 
 		/// <summary>
-		/// Роли, которым разрешено решать заявки: admin (1), moderator (4),
-		/// employer (12). Тот же набор, что в политике Recruiting в Program.cs —
-		/// страницу он защищает, сервис страхует прямой вызов.
+		/// Роли, которым разрешено решать заявки: admin (1), employer (12).
+		/// Тот же набор, что в политике Recruiting в Program.cs —
+		/// страницу он защищает, сервис страхует прямой вызов. Модератор
+		/// (4) сюда не входит: он следит за порядком на сайте, а не
+		/// нанимает и не увольняет (ЧАСТЬ 16).
 		/// </summary>
-		public static readonly int[] RecruiterRoleIds = { 1, 4, 12 };
+		public static readonly int[] RecruiterRoleIds = { 1, 12 };
 
 		/// <summary>Статусы заявки на работу: 0 ожидает, 1 принято, 2 отклонено.</summary>
 		public static bool IsPending(int status) => status == 0;
 
-		/// <summary>Есть ли у актора право решать заявки (admin, moderator, employer).</summary>
+		/// <summary>Есть ли у актора право решать заявки (admin, employer).</summary>
 		public static bool CanRecruit(int? roleId) => roleId is int role && RecruiterRoleIds.Contains(role);
 
 		#region Отклик
