@@ -7,19 +7,19 @@ namespace ContosoUniversity.Models
 	{
 		public int ID { get; set; }
 
+		[Required]
+		[StringLength(50)]
+		[DisplayName("Фамилия")]
+		public string LastName { get; set; }
 
 		[Required]
 		[StringLength(50)]
-		[DisplayName("фамилия")]
-		public string LastName { get; set; }
-		[Required]
-		[StringLength(50)]
-		[DisplayName("Имя")]
+		[Display(Name = "Имя")]
 		public string FirstName { get; set; }
-		
+
 		[DataType(DataType.Date)]
 		[DisplayFormat(DataFormatString = "{0:yyyy-MM-dd}", ApplyFormatInEditMode = true)]
-		[DisplayName("Дата трудоустройства")]
+		[Display(Name = "Дата трудоустройства")]
 		public DateTime HireDate { get; set; }
 
 		//Calculated properties:
@@ -29,7 +29,7 @@ namespace ContosoUniversity.Models
 			get => $"{LastName} {FirstName}";
 		}
 
-		//TODO: navigation properties:
+		//TODO: Navigation properties:
 
 	}
 }

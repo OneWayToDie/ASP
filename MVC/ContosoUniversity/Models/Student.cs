@@ -9,18 +9,19 @@ namespace ContosoUniversity.Models
 		[Required]
 		[DisplayName("Фамилия")]
 		public string LastName { get; set; }
+
 		[Required]
 		[DisplayName("Имя")]
 		public string FirstName { get; set; }
 
 		[DataType(DataType.Date)]
 		[DisplayFormat(DataFormatString = "{0:yyyy-MM-dd}", ApplyFormatInEditMode = true)]
-		[DisplayName("Дата поступления")]
+		[Display(Name = "Дата поступления")]
 		public DateTime EnrollmentDate { get; set; }
 
 		//Calculated properties:
 		[Display(Name = "Студент")]
-		public string Fullname
+		public string FullName
 		{
 			get => $"{LastName} {FirstName}";
 		}

@@ -18,7 +18,7 @@ namespace ContosoUniversity.Models
 		[DataType(DataType.Date)]
 		[DisplayFormat(DataFormatString = "{0:yyyy-MM-dd}", ApplyFormatInEditMode = true)]
 		[DisplayName("Дата запуска")]
-		public DateTime StartTime { get; set; }
+		public DateTime StartDate { get; set; }
 
 		//Navigation properties:
 

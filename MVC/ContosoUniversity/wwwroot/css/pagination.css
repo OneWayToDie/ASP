@@ -1,33 +1,38 @@
-﻿.paginator
+﻿﻿.paginator
 {
-	height:67vh;
-	min-height:67vh;
+	/*height:67vh;*/
+	min-height: 67vh;
 }
+
 .pagination-controls
 {
-	display:flex;
-	justify-content:space-between;
-	align-items:center;
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
 }
+
 .pages, .page
 {
-	display:flex;
-	justify-content:space-around;
-	align-items:center;
+	display: flex;
+	justify-content: space-around;
+	align-items: center;
 }
+
 .page
 {
 	width: 32px;
 	height: 32px;
-	border: solid 1px;
+	border: solid 1px gray;
 	margin: 8px;
-	color:gray;
-	text-decoration:none;
+	color: gray;
+	text-decoration: none;
 }
+
 .current-page
 {
-	color:black;
-	border:solid 1px;
-	box-shadow: 0px 0px 16px 0px gray;
+	color: black;
 	font-weight: 800;
+	border: solid 1px;
+	/*background-color:gray;*/
+	box-shadow: 0px 0px 16px 0px gray;
 }
