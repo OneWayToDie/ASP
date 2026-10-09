@@ -21,6 +21,65 @@ namespace AcademyAgain.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("AcademyAgain.Models.AdCampaign", b =>
+                {
+                    b.Property<int>("campaign_id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("campaign_id"));
+
+                    b.Property<decimal>("budget")
+                        .HasColumnType("DECIMAL(18,2)");
+
+                    b.Property<string>("channel")
+                        .HasColumnType("NVARCHAR(50)");
+
+                    b.Property<string>("code")
+                        .HasColumnType("NVARCHAR(50)");
+
+                    b.Property<DateTime?>("created_at")
+                        .HasColumnType("DATETIME");
+
+                    b.Property<int?>("created_by")
+                        .HasColumnType("INT");
+
+                    b.Property<DateTime?>("ends_at")
+                        .HasColumnType("DATETIME");
+
+                    b.Property<bool>("is_deleted")
+                        .HasColumnType("BIT");
+
+                    b.Property<string>("name")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR(150)");
+
+                    b.Property<string>("note")
+                        .HasColumnType("NVARCHAR(500)");
+
+                    b.Property<decimal>("spent")
+                        .HasColumnType("DECIMAL(18,2)");
+
+                    b.Property<DateTime?>("starts_at")
+                        .HasColumnType("DATETIME");
+
+                    b.Property<byte>("status")
+                        .HasColumnType("TINYINT");
+
+                    b.HasKey("campaign_id");
+
+                    b.HasIndex("code")
+                        .IsUnique()
+                        .HasFilter("[code] IS NOT NULL AND [is_deleted] = 0");
+
+                    b.ToTable("AdCampaigns", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AdCampaigns_Money", "[budget] >= 0 AND [spent] >= 0");
+
+                            t.HasCheckConstraint("CK_AdCampaigns_Status", "[status] BETWEEN 0 AND 3");
+                        });
+                });
+
             modelBuilder.Entity("AcademyAgain.Models.AdmissionRequest", b =>
                 {
                     b.Property<int>("id")
@@ -28,6 +87,9 @@ namespace AcademyAgain.Migrations
                         .HasColumnType("int");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("id"));
+
+                    b.Property<int?>("campaign_id")
+                        .HasColumnType("INT");
 
                     b.Property<string>("contact")
                         .IsRequired()
@@ -46,10 +108,15 @@ namespace AcademyAgain.Migrations
                     b.Property<bool>("is_deleted")
                         .HasColumnType("BIT");
 
+                    b.Property<string>("source")
+                        .HasColumnType("NVARCHAR(100)");
+
                     b.Property<byte>("status")
                         .HasColumnType("TINYINT");
 
                     b.HasKey("id");
+
+                    b.HasIndex("campaign_id");
 
                     b.ToTable("AdmissionRequests");
                 });
@@ -1059,6 +1126,38 @@ namespace AcademyAgain.Migrations
                     b.HasKey("semester_id");
 
                     b.ToTable("Semesters");
+                });
+
+            modelBuilder.Entity("AcademyAgain.Models.SeoMeta", b =>
+                {
+                    b.Property<int>("seo_id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("seo_id"));
+
+                    b.Property<string>("description")
+                        .HasColumnType("NVARCHAR(400)");
+
+                    b.Property<string>("page_key")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR(50)");
+
+                    b.Property<string>("title")
+                        .HasColumnType("NVARCHAR(200)");
+
+                    b.Property<DateTime?>("updated_at")
+                        .HasColumnType("DATETIME");
+
+                    b.Property<int?>("updated_by")
+                        .HasColumnType("INT");
+
+                    b.HasKey("seo_id");
+
+                    b.HasIndex("page_key")
+                        .IsUnique();
+
+                    b.ToTable("SeoMetas");
                 });
 
             modelBuilder.Entity("AcademyAgain.Models.SessionRule", b =>

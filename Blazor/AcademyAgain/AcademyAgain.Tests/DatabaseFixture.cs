@@ -49,6 +49,10 @@ namespace AcademyAgain.Tests
 		public ModerationService Moderations(string username)
 			=> new(Factory, AuditFor(username));
 
+		/// <summary>Реклама и мета-теги (ЧАСТЬ 17).</summary>
+		public MarketingService Marketing(string username)
+			=> new(Factory, AuditFor(username));
+
 		public StudentPaymentService Payments(string username)
 		{
 			var user = CurrentUserFor(username);

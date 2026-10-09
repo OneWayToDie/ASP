@@ -1,0 +1,65 @@
+@namespace AcademyAgain.Components.Shared
+@using AcademyAgain.Helpers
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AcademyAgainContext> DbFactory
+
+<PageTitle>@ResolvedTitle</PageTitle>
+<HeadContent>
+    <meta name="description" content="@ResolvedDescription" />
+    <meta property="og:title" content="@ResolvedTitle" />
+    @if (!string.IsNullOrWhiteSpace(ResolvedDescription))
+    {
+        <meta property="og:description" content="@ResolvedDescription" />
+    }
+    <meta property="og:type" content="@OgType" />
+    @if (!string.IsNullOrWhiteSpace(OgImage))
+    {
+        <meta property="og:image" content="@OgImage" />
+    }
+</HeadContent>
+
+@code {
+    /// <summary>Ключ страницы: home, news, teachers, vacancies и т. д.</summary>
+    [Parameter, EditorRequired] public string PageKey { get; set; } = string.Empty;
+
+    /// <summary>Заголовок из данных страницы (новость, карточка) — важнее меты.</summary>
+    [Parameter] public string? Title { get; set; }
+
+    [Parameter] public string? Description { get; set; }
+
+    [Parameter] public string OgType { get; set; } = "website";
+
+    [Parameter] public string? OgImage { get; set; }
+
+    private string? metaTitle;
+    private string? metaDescription;
+    private bool loaded;
+
+    private SeoDefault Fallback => SeoSeeder.Defaults
+        .FirstOrDefault(d => string.Equals(d.Key, PageKey, StringComparison.OrdinalIgnoreCase))
+        ?? new SeoDefault(PageKey, PageKey, PageKey, string.Empty);
+
+    private string ResolvedTitle =>
+        FirstOr(Title, metaTitle, Fallback.Title, "Академия");
+
+    private string ResolvedDescription =>
+        FirstOr(Description, metaDescription, Fallback.Description, string.Empty);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loaded || string.IsNullOrWhiteSpace(PageKey))
+        {
+            return;
+        }
+
+        await using var context = await DbFactory.CreateDbContextAsync();
+        var meta = await context.SeoMetas.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.page_key == PageKey);
+        metaTitle = meta?.title;
+        metaDescription = meta?.description;
+        loaded = true;
+    }
+
+    private static string FirstOr(params string?[] values)
+        => values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v)) ?? string.Empty;
+}

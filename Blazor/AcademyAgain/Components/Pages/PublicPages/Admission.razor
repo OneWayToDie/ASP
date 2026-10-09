@@ -5,10 +5,13 @@
 @using System.ComponentModel.DataAnnotations
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
+@using AcademyAgain.Helpers
+@using AcademyAgain.Services
 @inject IDbContextFactory<AcademyAgainContext> DbFactory
+@inject MarketingService Marketing
 @inject NavigationManager Navigation
 
-<PageTitle>Поступление</PageTitle>
+<SeoHead PageKey="admission" />
 
 <div class="page-header">
     <h1>Поступление</h1>
@@ -52,6 +55,16 @@
                         }
                     </InputSelect>
                 </div>
+                <div class="mb-3">
+                    <label class="form-label" for="admission_source">Откуда узнали об академии:</label>
+                    <InputSelect id="admission_source" @bind-Value="Model.Source" class="form-select">
+                        <option value="">— не выбрано —</option>
+                        @foreach (var source in Sources)
+                        {
+                            <option value="@source">@source</option>
+                        }
+                    </InputSelect>
+                </div>
                 <button type="submit" class="btn btn-primary w-100">Отправить заявку</button>
             </EditForm>
         }
@@ -70,6 +83,8 @@
         public string Contact { get; set; } = string.Empty;
 
         public int? DirectionId { get; set; }
+
+        public string? Source { get; set; }
     }
 
     [SupplyParameterFromForm(FormName = "AdmissionForm")]
@@ -78,9 +93,27 @@
     [SupplyParameterFromQuery(Name = "sent")]
     private string? SentParam { get; set; }
 
+    [SupplyParameterFromQuery(Name = "utm_campaign")]
+    private string? UtmCampaign { get; set; }
+
+    [SupplyParameterFromQuery(Name = "c")]
+    private string? CampaignCode { get; set; }
+
     private bool Sent => SentParam == "1";
 
     private List<Direction> directions = new();
+
+    private int? campaignId;
+
+    private static readonly string[] Sources =
+    {
+        "Реклама в интернете",
+        "Поиск (Google, Яндекс)",
+        "Соцсети",
+        "Рекомендация знакомых",
+        "Сайт академии",
+        "Другое"
+    };
 
     protected override async Task OnInitializedAsync()
     {
@@ -88,6 +121,9 @@
         directions = await context.Directions.AsNoTracking()
             .OrderBy(d => d.direction_name)
             .ToListAsync();
+
+        // Метка кампании приходит из ссылки: ?utm_campaign=... или короткая ?c=...
+        campaignId = await Marketing.FindCampaignIdByCodeAsync(UtmCampaign ?? CampaignCode);
     }
 
     private async Task SubmitAsync()
@@ -99,6 +135,8 @@
             contact = Model.Contact.Trim(),
             direction_id = Model.DirectionId,
             status = 0,
+            source = string.IsNullOrWhiteSpace(Model.Source) ? null : Model.Source.Trim(),
+            campaign_id = campaignId,
             created_at = DateTime.Now
         });
         await context.SaveChangesAsync();

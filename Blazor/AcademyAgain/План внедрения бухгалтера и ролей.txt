@@ -259,9 +259,19 @@ HTTP-запросами по всем ролям). Контрольная сум
 модератору убрано совсем (Edit/Delete — только админ, блок
 «Портфолио» убран из карточки), панель редактирования профиля
 перерисована в стиле Profile (баннер по роли, кольцо с живым
-превью, секции) — новый ControlUsers.razor.css; верификация та же
-(0/0, 422/422, смоук 25/25 + вручную: модератору /portfolio/edit
--> notfound, админу -> 200).
+     превью, секции) — новый ControlUsers.razor.css; верификация та же
+     (0/0, 422/422, смоук 25/25 + вручную: модератору /portfolio/edit
+     -> notfound, админу -> 200).
+
+ЧАСТЬ 17 ВЫПОЛНЕНА 08.10.2026 — «Кабинет маркетолога» (детали —
+в части 17): реклама академии (кампании с бюджетом/фактом,
+атрибуция заявок по UTM-коду, CPL и конверсия заявка->принята),
+мета-теги страниц (редактор /marketing/seo), robots.txt и
+/sitemap.xml, доступ маркетолога к новостям (политика
+ContentManage = admin+moderator+marketing); воронка откликов по
+вакансиям перенесена из кабинета маркетолога в панель
+работодателя /employer. Маркетолог НЕ нанимает персонал.
+Сборка 0/0, тесты 452/452, HTTP-смоук 21/21.
 
 ПРИОРИТЕТЫ (подробно — ЧАСТЬ 15):
 
@@ -458,6 +468,50 @@ TeacherArea/Journal) остаются сетками.
                модератор /portfolio/edit,delete -> 302 notfound,
                админ -> 200 с формой; изолированные стили в
                бандле отдаются (mod-banner, mod-ring, user-card)
+
+ПРАВКИ 08.10.2026 (ЧАСТЬ 17 — кабинет маркетолога):
+  ЧАСТЬ 17   — НОВАЯ: рекламные кампании (бюджет+факт) с
+               атрибуцией заявок по UTM-коду, SEO (редактор
+               /marketing/seo + robots.txt + /sitemap.xml),
+               маркетологу новости (ContentManage); воронка
+               откликов -> /employer
+  КУДА ИДТИ  — ТЕКУЩИЙ ФРОНТИР дополнен: ЧАСТЬ 17 выполнена
+  ЖУРНАЛ     — запись об итерации
+  Изменено:  Program.cs (политика ContentManage=admin+moderator+
+               marketing, DI MarketingService, SeoSeeder.SeedAsync,
+               MapGet /sitemap.xml), Models/AdmissionRequest.cs
+               (+source, +campaign_id), AcademyAgainContext.cs
+               (DbSet'ы AdCampaigns/SeoMetas, индекс campaign_id,
+               filtered unique code, CHECK, query filter),
+               Layout/NavMenu.razor (блок «Маркетологу»),
+               RowMenuPage.cs (CanWrite += marketing),
+               AdminPages/NewsIndex.razor, NewsEdit.razor,
+               NewsDelete.razor ( -> ContentManage),
+               PublicPages/Admission.razor (source-select + UTM-
+               атрибуция), публичка Home/About/Applicants/Contacts/
+               TeacherCatalog/Vacancies/BusinessCard (SeoHead),
+               EmployerPages/Employer.razor (воронка откликов),
+               MarketingPages/Marketing.razor (дашборд кампаний)
+  Новые:     Models/AdCampaign.cs, Models/SeoMeta.cs,
+               Helpers/CampaignStatus.cs, Helpers/SeoSeeder.cs,
+               Services/MarketingService.cs,
+               Components/Shared/SeoHead.razor,
+               MarketingPages/CampaignEdit.razor,
+               MarketingPages/MarketingSeo.razor,
+               wwwroot/robots.txt,
+               Migrations/20261008222425_MarketingAndSeo.cs
+  Тесты:     MarketingServiceTests.cs (новый, ~15: права/CRUD/
+               атрибуция/CPL/конверсия/SEO), AuthorizationTests
+               (marketing 200 на /marketing/seo, campaigns/edit,
+               /admin/news; marketing 403 на /admin/candidates;
+               аноним -> login), TestDatabase (WipeOrder +reseed
+               SEO), DatabaseFixture.Marketing() — всего 452/452
+  Смоук:     smoke-marketing.ps1 21/21 (логины admin/marketing1/
+               moderator1/employer1; marketing 200 на 4 страницах,
+               модератор 200 только на новостях и 403 на рекламе,
+               marketing 403 на найме, employer 200 на /employer,
+               /sitemap.xml, /robots.txt, мета на /, /news, source
+               на /admission)
 
 
 
@@ -3816,8 +3870,127 @@ QuickGrid и рукописными таблицами заменить их н�
 
 
 ================================================================================
+ЧАСТЬ 17. КАБИНЕТ МАРКЕТОЛОГА (РЕКЛАМА АКАДЕМИИ, SEO)
+================================================================================
+
+17.0 ПОСТАНОВКА (08.10.2026, решение заказчика): маркетолог ведёт
+     РЕКЛАМУ АКАДЕМИИ и привлечение абитуриентов, а НЕ набор
+     персонала. Объём:
+       (E) рекламные кампании с бюджетом/фактом (plan+fact) и
+           атрибуцией заявок (заявка -> кампания);
+       (D) доступ маркетолога к новостям и SEO (robots.txt,
+           sitemap.xml, мета-теги + редактор мета);
+       воронку откликов по вакансиям перенести в панель
+       работодателя /employer (набор — admin+employer).
+     ROMI в деньгах не считаем: платежи студентов с кампаниями не
+     связаны, поэтому показываем CPL (spent/заявки) и конверсию
+     заявка->принята.
+
+17.1 Модели:
+     Models/AdCampaign.cs — campaign_id, name, channel, budget,
+       spent, starts_at, ends_at, status, code, note, is_deleted,
+       created_by, created_at.
+     Models/SeoMeta.cs — seo_id, page_key (unique), title,
+       description, updated_at, updated_by.
+     Models/AdmissionRequest.cs — +source NVARCHAR(100),
+       +campaign_id INT NULL.
+     AcademyAgainContext: DbSet'ы AdCampaigns/SeoMetas; индекс
+       AdmissionRequests.campaign_id; AdCampaign unique filtered
+       index (code, filter [code] IS NOT NULL AND [is_deleted]=0),
+       query filter !is_deleted, CHECK CK_AdCampaigns_Status
+       [status] BETWEEN 0 AND 3, CK_AdCampaigns_Money budget>=0 AND
+       spent>=0; SeoMeta unique index page_key.
+     Миграция 20261008222425_MarketingAndSeo (накат
+       автоматически, MigrateAsync).
+
+17.2 Helpers:
+     Helpers/CampaignStatus.cs — Draft 0, Active 1, Finished 2,
+       Cancelled 3; All, IsKnown, LabelFor, CssFor.
+     Helpers/SeoSeeder.cs — record SeoDefault(Key, Label, Title,
+       Description), Defaults (9 статик-ключей: home, news,
+       teachers, vacancies, admission, about, contacts, applicants,
+       businesscard), идемпотентный SeedAsync (только недостающие).
+
+17.3 Services/MarketingService.cs: MarketingResult,
+     AdCampaignDraft, CampaignStat; AdminRoleId=1, MarketerRoleId=9,
+     MarketerRoleIds={1,9}, CanMarket; статики CostPerLead (null
+     без заявок), ConversionPercent (0 без заявок), NormalizeCode
+     (нижний регистр, пробелы/'_'/'-' -> дефис, сжатие, ≤50);
+     SaveCampaignAsync (create/update, валидации, unique code),
+     DeleteCampaignAsync (soft), FindCampaignIdByCodeAsync,
+     GetCampaignStatsAsync (leads/accepted/CPL/conversion),
+     SaveSeoMetaAsync (upsert, лимиты длины), CheckMarketerAsync
+     (Guard по роли из БД). Аудит: marketing.campaign_create/
+     _edit/_delete, marketing.seo_edit.
+
+17.4 Атрибуция заявок (PublicPages/Admission.razor): селект
+     «Откуда узнали об академии» -> Model.Source; query-параметры
+     utm_campaign / c -> FindCampaignIdByCodeAsync; SubmitAsync
+     сохраняет source и campaign_id.
+
+17.5 SEO: Components/Shared/SeoHead.razor (PageKey/Title/
+     Description/OgType/OgImage; грузит SeoMeta, fallback к
+     SeoSeeder.Defaults; <PageTitle>+<HeadContent>), подключён на
+     публичке (home/about/applicants/contacts/teachers/news/
+     vacancies/businesscard/admission); wwwroot/robots.txt
+     (Disallow служебных, Allow /sitemap.xml, Sitemap); MapGet
+     "/sitemap.xml" — статика + опубликованные новости +
+     преподаватели (XML через StringBuilder+SecurityElement.
+     Escape).
+
+17.6 Политики/доступ: НОВАЯ ContentManage = admin+moderator+
+     marketing; на неё переведены NewsIndex/NewsEdit/NewsDelete
+     (/admin/news*). RowMenuPage.CanWrite += marketing. Маркетологу:
+     /marketing (кабинет), /marketing/campaigns/edit,
+     /marketing/seo, /admin/news. Маркетолог НЕ получает
+     /admin/candidates (Recruiting=admin+employer). NavMenu: блок
+     «Маркетологу» расширен.
+
+17.7 Воронка откликов: из кабинета маркетолога перенесена в
+     EmployerPages/Employer.razor — секции «Статистика откликов»
+     (KPI Всего/Принято/Отклонено/Ср. срок ответа + таблица по
+     вакансиям), «Свежие отклики», «Вакансии без откликов».
+
+17.8 ТЕСТЫ 452/452: MarketingServiceTests.cs (новый, ~15: права
+     admin/marketing vs чужих, CRUD/нормализация кода/уникальность/
+     soft-delete, атрибуция по коду, CPL/конверсия, SEO upsert),
+     AuthorizationTests (marketing 200 на /marketing/seo,
+     /marketing/campaigns/edit, /admin/news; marketing 403 на
+     /admin/candidates; аноним -> login),
+     DatabaseFixture.Marketing(), TestDatabase (WipeOrder +
+     AdmissionRequests/AdCampaigns/SeoMetas и reseed SeoSeeder в
+     ResetAsync).
+
+17.9 ВЕРИФИКАЦИЯ: сборка --warnaserror 0/0; dotnet test ->
+     452/452; HTTP-смоук smoke-marketing.ps1 21/21 (admin/
+     marketing1/moderator1/employer1; marketing 200 на 4 страницах,
+     модератор 200 только на новостях и 403 на рекламе, marketing
+     403 на найме, employer 200 на /employer, /sitemap.xml,
+     /robots.txt, description на /, source-select на /admission).
+     Сервер остановлен, порт 5204 свободен.
+
+17.10 ОСТАЛОСЬ: ручной прогон ЛК маркетолога заказчиком (кампания
+      вживую: создание -> UTM-ссылка -> заявка -> цифры); воронка
+      откликов у работодателя (см. П0).
+
+
+================================================================================
 ИСТОРИЯ ИЗМЕНЕНИЙ ПЛАНА
 ================================================================================
+
+08.10.2026  «Кабинет маркетолога» (ЧАСТЬ 17). Код МЕНЯЛСЯ,
+            файл меняется. Постановка: маркетолог ведёт рекламу
+            академии (не набор персонала) -> кампании с
+            бюджетом/фактом и атрибуцией заявок, новости + SEO
+            (robots.txt, sitemap.xml, редактор мета), воронка
+            откликов -> /employer. ЗАПИСАНО: ЧАСТЬ 17 (модели
+            AdCampaign/SeoMeta + source/campaign_id, миграция
+            MarketingAndSeo, MarketingService, CampaignStatus,
+            SeoSeeder, SeoHead, CampaignEdit/MarketingSeo,
+            политика ContentManage, robots.txt и /sitemap.xml),
+            новый ПРАВКИ 08.10, фронтир дополнен. Верификация:
+            сборка 0/0, тесты 452/452, смоук 21/21; сервер
+            остановлен.
 
 08.10.2026  «Контроль пользователей» + сужение роли модератора
             (ЧАСТЬ 16). Код МЕНЯЛСЯ, этот файл меняется.

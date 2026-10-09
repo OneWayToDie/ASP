@@ -319,6 +319,9 @@ ORDER BY c.column_id";
 			"VacancyApplications",
 			"CandidateRequests",
 			"Vacancies",
+			"AdmissionRequests",
+			"AdCampaigns",
+			"SeoMetas",
 			"TeachersDisciplinesRelation",
 			"TeachersGroupsRelation",
 			"Teachers",
@@ -342,6 +345,18 @@ ORDER BY c.column_id";
 			await RestoreCoursesAsync();
 			await RestoreUsersAsync();
 			await ClearOrgSettingsAsync();
+			await ReseedSeoAsync();
+		}
+
+		/// <summary>
+		/// Мета-теги страниц вытираются вместе с таблицей, поэтому после
+		/// каждого теста возвращаются значения по умолчанию — иначе тест,
+		/// изменивший заголовок, оставил бы его всем следующим.
+		/// </summary>
+		private static async Task ReseedSeoAsync()
+		{
+			await using var db = new AcademyAgainContext(Options());
+			await SeoSeeder.SeedAsync(db);
 		}
 
 		/// <summary>

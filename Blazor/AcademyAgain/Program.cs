@@ -27,6 +27,7 @@ builder.Services.AddScoped<AcademyAgain.Services.StudentCardService>();
 builder.Services.AddScoped<AcademyAgain.Services.StudyScopeService>();
 builder.Services.AddScoped<AcademyAgain.Services.HomeworkService>();
 builder.Services.AddScoped<AcademyAgain.Services.ModerationService>();
+builder.Services.AddScoped<AcademyAgain.Services.MarketingService>();
 builder.Services.AddScoped<AcademyAgain.Helpers.CurrentUser>();
 builder.Services.AddScoped<AcademyAgain.Helpers.PayrollPeriodMemory>();
 builder.Services.AddScoped<AcademyAgain.Helpers.AuditLogger>();
@@ -82,6 +83,10 @@ builder.Services.AddAuthorization(options =>
     // страницы записи (create/edit/delete) остаются под Teaching.
     options.AddPolicy("StudyProcessView", policy => policy.RequireRole("admin", "teacher", "student"));
     options.AddPolicy("MarketingAccess", policy => policy.RequireRole("admin", "marketing"));
+    // Новости — контент, а не порядок на сайте: маркетинг ведёт их вместе
+    // с админом и модератором. Остальные Moderation-экраны (контроль
+    // пользователей, корзина, аудит) маркетингу не открываются.
+    options.AddPolicy("ContentManage", policy => policy.RequireRole("admin", "moderator", "marketing"));
     options.AddPolicy("TutorAccess", policy => policy.RequireRole("admin", "tutor"));
     options.AddPolicy("AdminOnly", policy => policy.RequireRole("admin"));
     options.AddPolicy("SupportOnly", policy => policy.RequireRole("admin", "moderator", "support"));
@@ -107,6 +112,7 @@ await using (var scope = app.Services.CreateAsyncScope())
 await DemoAccountsSeeder.SeedAsync(db);
     await PraiseSeeder.SeedAsync(db);
     await CourseSeeder.SeedAsync(db);
+    await SeoSeeder.SeedAsync(db);
 }
 
 // Configure the HTTP request pipeline.
@@ -161,6 +167,41 @@ app.MapGet("/photo/{userId:int}", async (int userId, IDbContextFactory<AcademyAg
     return Results.Bytes(bytes!, mime, lastModified: null, entityTag: null, enableRangeProcessing: false);
 });
 app.MapHub<AcademyAgain.Components.Support.ChatHub>("/chatHub");
+// Карта сайта для поисковиков: статические страницы плюс опубликованные
+// новости и преподаватели. Вакансии — списком: адреса откликов в карте
+// не нужны, это действия, а не страницы для индексации.
+app.MapGet("/sitemap.xml", async (HttpContext http, IDbContextFactory<AcademyAgainContext> dbFactory) =>
+{
+    await using var db = await dbFactory.CreateDbContextAsync();
+    var baseUrl = $"{http.Request.Scheme}://{http.Request.Host}";
+
+    var urls = new List<string>
+    {
+        "/", "/about", "/admission", "/applicants", "/contacts",
+        "/news", "/teachers/catalog", "/vacancies"
+    };
+    urls.AddRange((await db.News.AsNoTracking()
+            .Where(n => n.is_published)
+            .Select(n => n.news_id)
+            .ToListAsync())
+        .Select(id => $"/news/{id}"));
+    urls.AddRange((await db.Teachers.AsNoTracking()
+            .Select(t => t.teacher_id)
+            .ToListAsync())
+        .Select(id => $"/teachers/card/{id}"));
+
+    var sb = new System.Text.StringBuilder();
+    sb.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    sb.Append("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
+    foreach (var url in urls)
+    {
+        sb.Append("  <url><loc>")
+            .Append(System.Security.SecurityElement.Escape($"{baseUrl}{url}"))
+            .Append("</loc></url>\n");
+    }
+    sb.Append("</urlset>");
+    return Results.Text(sb.ToString(), "application/xml", System.Text.Encoding.UTF8);
+});
 // Скачивание файлов сдачи домашнего задания. Доступ проверяет сервис:
 // преподавателю — любой файл, студенту — только из собственной сдачи.
 app.MapGet("/homework/file/{fileId:long}", async (long fileId, AcademyAgain.Services.HomeworkService homeworks, HttpContext http) =>

@@ -34,6 +34,10 @@ namespace AcademyAgain.Tests
 		[InlineData("/admin/vacancies", "employer1")]
 		[InlineData("/admin/database", "admin")]
 		[InlineData("/marketing", "marketing1")]
+		// ЧАСТЬ 17: маркетинг ведёт рекламу, мету и новости.
+		[InlineData("/marketing/seo", "marketing1")]
+		[InlineData("/marketing/campaigns/edit", "marketing1")]
+		[InlineData("/admin/news", "marketing1")]
 		[InlineData("/tutor", "tutor1")]
 		// ЧАСТЬ 16: контроль пользователей и остаток модерации — модератору.
 		[InlineData("/moderation/users", "admin")]
@@ -59,6 +63,8 @@ namespace AcademyAgain.Tests
 		[InlineData("/admin/student-payments")]
 		[InlineData("/admin/database")]
 		[InlineData("/moderation/users")]
+		[InlineData("/marketing/seo")]
+		[InlineData("/marketing/campaigns/edit")]
 		public async Task Анонимный_уходит_на_вход(string path)
 		{
 			await db.ResetAsync();
@@ -93,6 +99,8 @@ namespace AcademyAgain.Tests
 		[InlineData("/admin/trash", "employer1")]
 		[InlineData("/admin/database", "moderator1")]
 		[InlineData("/admin/database", "employer1")]
+		// Маркетинг не нанимает: заявки на вакансии остаются работодателю.
+		[InlineData("/admin/candidates", "marketing1")]
 		public async Task Чужая_роль_получает_403(string path, string username)
 		{
 			await db.ResetAsync();

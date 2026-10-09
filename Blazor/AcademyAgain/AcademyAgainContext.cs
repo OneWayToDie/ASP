@@ -58,6 +58,10 @@ public class AcademyAgainContext(DbContextOptions<AcademyAgainContext> options) 
     { get; set; } = default!;
     public DbSet<AcademyAgain.Models.AdmissionRequest> AdmissionRequests
     { get; set; } = default!;
+    public DbSet<AcademyAgain.Models.AdCampaign> AdCampaigns
+    { get; set; } = default!;
+    public DbSet<AcademyAgain.Models.SeoMeta> SeoMetas
+    { get; set; } = default!;
     public DbSet<AcademyAgain.Models.Vacancy> Vacancies
     { get; set; } = default!;
     public DbSet<AcademyAgain.Models.VacancyApplication> VacancyApplications
@@ -202,6 +206,30 @@ public class AcademyAgainContext(DbContextOptions<AcademyAgainContext> options) 
             .HasQueryFilter(c => !c.is_deleted);
         modelBuilder.Entity<AcademyAgain.Models.AdmissionRequest>()
             .HasQueryFilter(a => !a.is_deleted);
+        modelBuilder.Entity<AcademyAgain.Models.AdmissionRequest>()
+            .HasIndex(a => a.campaign_id);
+
+        // Рекламные кампании: код уникален среди живых — иначе две кампании
+        // перетягивали бы одну и ту же заявку по utm_campaign.
+        modelBuilder.Entity<AcademyAgain.Models.AdCampaign>()
+            .HasIndex(c => c.code)
+            .IsUnique()
+            .HasFilter("[code] IS NOT NULL AND [is_deleted] = 0");
+        modelBuilder.Entity<AcademyAgain.Models.AdCampaign>()
+            .HasQueryFilter(c => !c.is_deleted);
+        modelBuilder.Entity<AcademyAgain.Models.AdCampaign>()
+            .ToTable("AdCampaigns", t => t.HasCheckConstraint(
+                "CK_AdCampaigns_Status",
+                "[status] BETWEEN 0 AND 3"));
+        modelBuilder.Entity<AcademyAgain.Models.AdCampaign>()
+            .ToTable("AdCampaigns", t => t.HasCheckConstraint(
+                "CK_AdCampaigns_Money",
+                "[budget] >= 0 AND [spent] >= 0"));
+
+        // Мета страниц: ключ один на страницу.
+        modelBuilder.Entity<AcademyAgain.Models.SeoMeta>()
+            .HasIndex(s => s.page_key)
+            .IsUnique();
         modelBuilder.Entity<AcademyAgain.Models.VacancyApplication>()
             .HasQueryFilter(v => !v.is_deleted);
         modelBuilder.Entity<AcademyAgain.Models.VacancyApplication>()

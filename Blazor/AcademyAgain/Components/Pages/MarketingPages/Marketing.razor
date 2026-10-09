@@ -4,13 +4,29 @@
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
-@inject IDbContextFactory<AcademyAgainContext> DbFactory
+@using AcademyAgain.Services
+@inject MarketingService MarketingSvc
+@inject AuditLogger Audit
+@inject NavigationManager Navigation
 
 <PageTitle>Кабинет маркетолога</PageTitle>
 
 <div class="list-header">
     <h1>Кабинет маркетолога</h1>
+    <div class="list-actions">
+        <a class="btn btn-outline-secondary" href="marketing/seo">SEO и мета-теги</a>
+        <a class="btn btn-primary" href="marketing/campaigns/edit">Создать кампанию</a>
+    </div>
 </div>
+
+@if (Message is not null)
+{
+    <div class="alert alert-success">@Message</div>
+}
+@if (Error is not null)
+{
+    <div class="alert alert-danger">@Error</div>
+}
 
 @if (!Ready)
 {
@@ -20,258 +36,127 @@ else
 {
     <div class="dashboard-stats">
         <div class="stat-card">
-            <div class="stat-value">@OpenVacancies.Count</div>
-            <div class="stat-label">Открытых вакансий</div>
+            <div class="stat-value">@TotalBudget.ToString("N0")</div>
+            <div class="stat-label">Бюджет, ₽</div>
         </div>
         <div class="stat-card">
-            <div class="stat-value">@TotalApplications</div>
-            <div class="stat-label">Всего откликов</div>
+            <div class="stat-value">@TotalSpent.ToString("N0")</div>
+            <div class="stat-label">Потрачено, ₽</div>
         </div>
         <div class="stat-card">
-            <div class="stat-value">@AcceptedCount</div>
+            <div class="stat-value">@TotalLeads</div>
+            <div class="stat-label">Заявок по кампаниям</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">@TotalAccepted</div>
             <div class="stat-label">Принято</div>
         </div>
         <div class="stat-card">
-            <div class="stat-value">@RejectedCount</div>
-            <div class="stat-label">Отклонено</div>
+            <div class="stat-value">@CostPerLeadText</div>
+            <div class="stat-label">Цена заявки (CPL), ₽</div>
         </div>
-        <div class="stat-card">
-            <div class="stat-value">@AvgResponseDays</div>
-            <div class="stat-label">Ср. срок ответа (дни)</div>
-        </div>
-    </div>
-
-    <div class="table-card mb-3">
-        <h2>Воронка по вакансиям</h2>
-        @if (VacancyStats.Count == 0)
-        {
-            <EmptyState Title="Нет данных" Message="Вакансии и отклики появятся здесь." />
-        }
-        else
-        {
-            <table class="table">
-                <thead>
-                    <tr>
-                        <th>Вакансия</th>
-                        <th>Должность</th>
-                        <th>Открыта</th>
-                        <th>Получено</th>
-                        <th>Принято</th>
-                        <th>Отклонено</th>
-                        <th>Конверсия</th>
-                        <th>Ср. срок ответа</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var v in VacancyStats)
-                    {
-                        <tr>
-                            <td class="fw-semibold">@v.Title</td>
-                            <td><span class="badge text-bg-secondary">@v.Position</span></td>
-                            <td>@(v.IsOpen ? "Да" : "Нет")</td>
-                            <td>@v.Received</td>
-                            <td>@v.Accepted</td>
-                            <td>@v.Rejected</td>
-                            <td>@v.Conversion%</td>
-                            <td>@(v.AvgResponseDays is int d ? $"{d} дн." : "—")</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        }
-    </div>
-
-    <div class="table-card mb-3">
-        <h2>Новые отклики за 7 дней</h2>
-        @if (RecentApplications.Count == 0)
-        {
-            <EmptyState Title="Нет новых откликов" Message="Отклики за последние 7 дней отсутствуют." />
-        }
-        else
-        {
-            <table class="table">
-                <thead>
-                    <tr>
-                        <th>Дата</th>
-                        <th>Кандидат</th>
-                        <th>Вакансия</th>
-                        <th>Статус</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var a in RecentApplications)
-                    {
-                        <tr>
-                            <td>@a.Date.ToString("dd.MM.yyyy")</td>
-                            <td class="fw-semibold">@a.CandidateName</td>
-                            <td>@a.VacancyTitle</td>
-                            <td><span class="badge @StatusCss(a.Status)">@StatusText(a.Status)</span></td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        }
     </div>
 
     <div class="table-card">
-        <h2>Вакансии без откликов</h2>
-        @if (VacanciesWithoutApplications.Count == 0)
-        {
-            <EmptyState Title="Нет вакансий без откликов" Message="Все вакансии имеют отклики." />
-        }
-        else
-        {
-            <table class="table">
-                <thead>
-                    <tr>
-                        <th>Вакансия</th>
-                        <th>Должность</th>
-                        <th>Дата создания</th>
-                        <th>Дней без откликов</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var v in VacanciesWithoutApplications)
-                    {
-                        <tr>
-                            <td class="fw-semibold">@v.Title</td>
-                            <td><span class="badge text-bg-secondary">@v.Position</span></td>
-                            <td>@v.CreatedDate.ToString("dd.MM.yyyy")</td>
-                            <td>@v.DaysWithoutApplications</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        }
+        <h2>Рекламные кампании</h2>
+        <DataList TItem="CampaignStat" Items="@Stats" KeySelector="KeyOf"
+                  EmptyTitle="Кампаний нет"
+                  EmptyMessage="Создайте первую рекламную кампанию, чтобы видеть заявки и цену заявки.">
+            <Row Context="stat">
+                <div class="dl-head">
+                    <div class="dl-title">@stat.Campaign.name</div>
+                    <span class="badge @CampaignStatus.CssFor(stat.Campaign.status)">@CampaignStatus.LabelFor(stat.Campaign.status)</span>
+                </div>
+                <div class="dl-fields">
+                    <div class="dl-field">
+                        <span class="dl-label">Канал</span>
+                        <span class="dl-value">@(string.IsNullOrWhiteSpace(stat.Campaign.channel) ? "—" : stat.Campaign.channel)</span>
+                    </div>
+                    <div class="dl-field">
+                        <span class="dl-label">Код</span>
+                        <span class="dl-value">@(string.IsNullOrWhiteSpace(stat.Campaign.code) ? "—" : stat.Campaign.code)</span>
+                    </div>
+                    <div class="dl-field">
+                        <span class="dl-label">Период</span>
+                        <span class="dl-value">@PeriodText(stat.Campaign)</span>
+                    </div>
+                    <div class="dl-field">
+                        <span class="dl-label">Бюджет / факт</span>
+                        <span class="dl-value">@stat.Campaign.budget.ToString("N0") / @stat.Campaign.spent.ToString("N0")</span>
+                    </div>
+                    <div class="dl-field">
+                        <span class="dl-label">Заявки</span>
+                        <span class="dl-value">@stat.Leads</span>
+                    </div>
+                    <div class="dl-field">
+                        <span class="dl-label">Принято</span>
+                        <span class="dl-value">@stat.Accepted (@stat.ConversionPercent%)</span>
+                    </div>
+                    <div class="dl-field">
+                        <span class="dl-label">CPL</span>
+                        <span class="dl-value">@(stat.CostPerLead is decimal cpl ? cpl.ToString("N2") : "—")</span>
+                    </div>
+                </div>
+                <div class="d-flex gap-2 mt-2">
+                    <a class="btn btn-sm btn-outline-secondary" href="@($"marketing/campaigns/edit?campaign_id={stat.Campaign.campaign_id}")">Изменить</a>
+                    <button type="button" class="btn btn-sm btn-outline-danger"
+                            @onclick="() => DeleteAsync(stat.Campaign)">Удалить</button>
+                </div>
+            </Row>
+        </DataList>
     </div>
 }
 
 @code {
     private bool Ready;
+    private string? Message;
+    private string? Error;
 
-    private List<Vacancy> OpenVacancies = new();
-    private int TotalApplications;
-    private int AcceptedCount;
-    private int RejectedCount;
-    private string AvgResponseDays = "—";
+    private List<CampaignStat> Stats = new();
+    private decimal TotalBudget;
+    private decimal TotalSpent;
+    private int TotalLeads;
+    private int TotalAccepted;
 
-    private List<VacancyStatRow> VacancyStats = new();
-    private List<RecentApplicationRow> RecentApplications = new();
-    private List<VacancyWithoutApplicationsRow> VacanciesWithoutApplications = new();
+    private string CostPerLeadText => MarketingService.CostPerLead(TotalSpent, TotalLeads) is decimal cpl
+        ? cpl.ToString("N2")
+        : "—";
 
-    protected override async Task OnInitializedAsync()
-    {
-        await LoadAsync();
-    }
+    protected override async Task OnInitializedAsync() => await LoadAsync();
 
     private async Task LoadAsync()
     {
-        await using var context = DbFactory.CreateDbContext();
-
-        var vacancies = await context.Vacancies.AsNoTracking()
-            .Where(v => !v.is_deleted)
-            .OrderByDescending(v => v.created_at)
-            .ToListAsync();
-
-        var applications = await context.VacancyApplications.AsNoTracking()
-            .Where(a => !a.is_deleted)
-            .OrderByDescending(a => a.created_at)
-            .ToListAsync();
-
-        var users = await context.Users.AsNoTracking()
-            .ToDictionaryAsync(u => u.user_id, u => u);
-
-        OpenVacancies = vacancies.Where(v => v.is_open).ToList();
-        TotalApplications = applications.Count;
-        AcceptedCount = applications.Count(a => a.status == 1);
-        RejectedCount = applications.Count(a => a.status == 2);
-
-        var responseDays = applications
-            .Where(a => a.status != 0 && a.created_at.HasValue)
-            .Select(a => (DateTime.Now - a.created_at!.Value).Days)
-            .ToList();
-
-        AvgResponseDays = responseDays.Count > 0
-            ? ((int)responseDays.Average()).ToString()
-            : "—";
-
-        VacancyStats = vacancies.Select(v =>
-        {
-            var apps = applications.Where(a => a.vacancy_id == v.vacancy_id).ToList();
-            var received = apps.Count;
-            var accepted = apps.Count(a => a.status == 1);
-            var rejected = apps.Count(a => a.status == 2);
-            var conversion = received > 0 ? (int)((double)accepted / received * 100) : 0;
-
-            var responseTimes = apps
-                .Where(a => a.status != 0 && a.created_at.HasValue)
-                .Select(a => (DateTime.Now - a.created_at!.Value).Days)
-                .ToList();
-
-            return new VacancyStatRow(
-                v.vacancy_id,
-                v.title,
-                VacancyPosition.LabelFor(v.target_role_id),
-                v.is_open,
-                received,
-                accepted,
-                rejected,
-                conversion,
-                responseTimes.Count > 0 ? (int?)responseTimes.Average() : null
-            );
-        }).ToList();
-
-        var sevenDaysAgo = DateTime.Now.AddDays(-7);
-        RecentApplications = applications
-            .Where(a => a.created_at >= sevenDaysAgo)
-            .Select(a =>
-            {
-                users.TryGetValue(a.candidate_user_id, out var u);
-                var vacancy = vacancies.FirstOrDefault(v => v.vacancy_id == a.vacancy_id);
-                return new RecentApplicationRow(
-                    a.created_at ?? DateTime.Now,
-                    u is null ? $"#{a.candidate_user_id}" : $"{u.last_name} {u.first_name} {u.middle_name}".Trim(),
-                    vacancy?.title ?? $"Вакансия №{a.vacancy_id}",
-                    a.status
-                );
-            })
-            .ToList();
-
-        VacanciesWithoutApplications = vacancies
-            .Where(v => !applications.Any(a => a.vacancy_id == v.vacancy_id))
-            .Select(v => new VacancyWithoutApplicationsRow(
-                v.vacancy_id,
-                v.title,
-                VacancyPosition.LabelFor(v.target_role_id),
-                v.created_at ?? DateTime.Now,
-                (DateTime.Now - (v.created_at ?? DateTime.Now)).Days
-            ))
-            .ToList();
-
+        Stats = await MarketingSvc.GetCampaignStatsAsync();
+        TotalBudget = Stats.Sum(s => s.Campaign.budget);
+        TotalSpent = Stats.Sum(s => s.Campaign.spent);
+        TotalLeads = Stats.Sum(s => s.Leads);
+        TotalAccepted = Stats.Sum(s => s.Accepted);
         Ready = true;
     }
 
-    private sealed record VacancyStatRow(
-        int VacancyId, string Title, string Position, bool IsOpen,
-        int Received, int Accepted, int Rejected, int Conversion, int? AvgResponseDays);
-
-    private sealed record RecentApplicationRow(
-        DateTime Date, string CandidateName, string VacancyTitle, int Status);
-
-    private sealed record VacancyWithoutApplicationsRow(
-        int VacancyId, string Title, string Position, DateTime CreatedDate, int DaysWithoutApplications);
-
-    private static string StatusText(int status) => status switch
+    private async Task DeleteAsync(AdCampaign campaign)
     {
-        1 => "Принято",
-        2 => "Отклонено",
-        _ => "Ожидает"
-    };
+        Message = null;
+        Error = null;
+        var actorId = await Audit.ResolveUserIdAsync() ?? 0;
+        var result = await MarketingSvc.DeleteCampaignAsync(actorId, campaign.campaign_id);
+        if (result.Ok)
+        {
+            Message = result.Message;
+        }
+        else
+        {
+            Error = result.Message;
+        }
+        await LoadAsync();
+    }
 
-    private static string StatusCss(int status) => status switch
+    private static string KeyOf(CampaignStat stat) => stat.Campaign.campaign_id.ToString();
+
+    private static string PeriodText(AdCampaign campaign)
     {
-        1 => "text-bg-success",
-        2 => "text-bg-danger",
-        _ => "text-bg-secondary"
-    };
+        var start = campaign.starts_at?.ToString("dd.MM.yyyy") ?? "—";
+        var end = campaign.ends_at?.ToString("dd.MM.yyyy") ?? "—";
+        return $"{start} — {end}";
+    }
 }

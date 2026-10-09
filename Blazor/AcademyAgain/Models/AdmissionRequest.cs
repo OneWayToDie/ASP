@@ -23,6 +23,14 @@ namespace AcademyAgain.Models
 		[Column(TypeName = "TINYINT")]
 		public int status { get; set; }
 
+		/// <summary>Откуда узнали: подпись из формы, необязательна.</summary>
+		[Column(TypeName = "NVARCHAR(100)")]
+		public string? source { get; set; }
+
+		/// <summary>Кампания, по UTM-коду которой пришла заявка.</summary>
+		[Column(TypeName = "INT")]
+		public int? campaign_id { get; set; }
+
 		[Column(TypeName = "DATETIME")]
 		public DateTime? created_at { get; set; }
 

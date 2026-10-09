@@ -1,0 +1,110 @@
+@page "/marketing/seo"
+@attribute [Authorize(Policy = "MarketingAccess")]
+@rendermode InteractiveServer
+@using Microsoft.EntityFrameworkCore
+@using AcademyAgain.Helpers
+@using AcademyAgain.Services
+@inject IDbContextFactory<AcademyAgainContext> DbFactory
+@inject MarketingService Marketing
+@inject AuditLogger Audit
+
+<PageTitle>SEO и мета-теги</PageTitle>
+
+<div class="list-header">
+    <h1>SEO и мета-теги</h1>
+    <div class="list-actions">
+        <a class="btn btn-outline-secondary" href="marketing">Назад в кабинет</a>
+    </div>
+</div>
+
+@if (Message is not null)
+{
+    <div class="alert alert-success">@Message</div>
+}
+@if (Error is not null)
+{
+    <div class="alert alert-danger">@Error</div>
+}
+
+@if (!Ready)
+{
+    <p class="text-secondary">Загрузка…</p>
+}
+else
+{
+    <p class="text-secondary">
+        Заголовок и описание попадают в <code>&lt;title&gt;</code> и
+        <code>&lt;meta name="description"&gt;</code> страниц. Пустое поле —
+        страница вернётся к значению по умолчанию.
+    </p>
+
+    @foreach (var item in Items)
+    {
+        <div class="table-card mb-3">
+            <h2>@item.Label</h2>
+            <div class="mb-3">
+                <label class="form-label" for="seo_title_@item.Key">Заголовок:</label>
+                <input id="seo_title_@item.Key" class="form-control" maxlength="200" @bind="item.Title" />
+            </div>
+            <div class="mb-2">
+                <label class="form-label" for="seo_desc_@item.Key">Описание:</label>
+                <textarea id="seo_desc_@item.Key" class="form-control" rows="2" maxlength="400" @bind="item.Description"></textarea>
+            </div>
+            <button type="button" class="btn btn-sm btn-primary" @onclick="() => SaveAsync(item)">Сохранить</button>
+        </div>
+    }
+}
+
+@code {
+    private sealed class SeoRow
+    {
+        public string Key { get; init; } = string.Empty;
+        public string Label { get; init; } = string.Empty;
+        public string? Title { get; set; }
+        public string? Description { get; set; }
+    }
+
+    private bool Ready;
+    private string? Message;
+    private string? Error;
+    private List<SeoRow> Items = new();
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        await using var context = DbFactory.CreateDbContext();
+        var stored = await context.SeoMetas.AsNoTracking()
+            .ToDictionaryAsync(s => s.page_key, s => s, StringComparer.OrdinalIgnoreCase);
+
+        Items = SeoSeeder.Defaults.Select(d =>
+        {
+            stored.TryGetValue(d.Key, out var meta);
+            return new SeoRow
+            {
+                Key = d.Key,
+                Label = d.Label,
+                Title = meta?.title ?? d.Title,
+                Description = meta?.description ?? d.Description
+            };
+        }).ToList();
+
+        Ready = true;
+    }
+
+    private async Task SaveAsync(SeoRow item)
+    {
+        Message = null;
+        Error = null;
+        var actorId = await Audit.ResolveUserIdAsync() ?? 0;
+        var result = await Marketing.SaveSeoMetaAsync(actorId, item.Key, item.Title, item.Description);
+        if (result.Ok)
+        {
+            Message = result.Message;
+        }
+        else
+        {
+            Error = result.Message;
+        }
+    }
+}

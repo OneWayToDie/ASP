@@ -1,0 +1,15 @@
+User-agent: *
+Disallow: /admin
+Disallow: /accountant
+Disallow: /moderation
+Disallow: /marketing
+Disallow: /employer
+Disallow: /engineer
+Disallow: /tutor
+Disallow: /dashboard
+Disallow: /profile
+Disallow: /403
+Disallow: /notfound
+Allow: /sitemap.xml
+
+Sitemap: /sitemap.xml
