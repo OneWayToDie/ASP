@@ -202,6 +202,7 @@ namespace ContosoUniversity.Data
 			};
 
 			context.AddRange(instructors);
+			context.SaveChanges();
 
 			var officeAssignments = new OfficeAssignment[]
 			{
@@ -259,6 +260,7 @@ namespace ContosoUniversity.Data
 			};
 
 			context.AddRange(departments);
+			context.SaveChanges();
 
 			var chemistry = new Course
 			{
@@ -333,7 +335,7 @@ namespace ContosoUniversity.Data
 				composition,
 				literature
 			};
-
+			context.SaveChanges();
 			context.AddRange(courses);
 
 			var enrollments = new Enrollment[]
@@ -393,7 +395,7 @@ namespace ContosoUniversity.Data
 					Grade = Grade.B
 				}
 			};
-
+			
 			context.AddRange(enrollments);
 			context.SaveChanges();
 		}
