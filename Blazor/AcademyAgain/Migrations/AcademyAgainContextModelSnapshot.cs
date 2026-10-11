@@ -684,6 +684,26 @@ namespace AcademyAgain.Migrations
                     b.ToTable("LessonFeedbackTags");
                 });
 
+            modelBuilder.Entity("AcademyAgain.Models.MetricSetting", b =>
+                {
+                    b.Property<string>("key")
+                        .HasColumnType("NVARCHAR(50)");
+
+                    b.Property<string>("color")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR(9)");
+
+                    b.Property<DateTime>("updated_at")
+                        .HasColumnType("DATETIME");
+
+                    b.Property<int?>("updated_by")
+                        .HasColumnType("INT");
+
+                    b.HasKey("key");
+
+                    b.ToTable("MetricSettings");
+                });
+
             modelBuilder.Entity("AcademyAgain.Models.News", b =>
                 {
                     b.Property<int>("news_id")
@@ -1187,6 +1207,32 @@ namespace AcademyAgain.Migrations
                     b.HasKey("session_rule_id");
 
                     b.ToTable("SessionRules");
+                });
+
+            modelBuilder.Entity("AcademyAgain.Models.SiteVisit", b =>
+                {
+                    b.Property<long>("id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("id"));
+
+                    b.Property<int>("hits")
+                        .HasColumnType("INT");
+
+                    b.Property<string>("path")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR(200)");
+
+                    b.Property<DateTime>("visit_date")
+                        .HasColumnType("DATE");
+
+                    b.HasKey("id");
+
+                    b.HasIndex("visit_date", "path")
+                        .IsUnique();
+
+                    b.ToTable("SiteVisits");
                 });
 
             modelBuilder.Entity("AcademyAgain.Models.Student", b =>

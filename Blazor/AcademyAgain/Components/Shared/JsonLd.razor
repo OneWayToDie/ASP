@@ -1,0 +1,12 @@
+@using AcademyAgain.Helpers
+
+@if (!string.IsNullOrWhiteSpace(Json))
+{
+    <script type="application/ld+json" suppress-error="true">
+        @((MarkupString)Json)
+    </script>
+}
+
+@code {
+    [Parameter] public string? Json { get; set; }
+}

@@ -1,6 +1,7 @@
 @page "/marketing"
 @attribute [Authorize(Policy = "MarketingAccess")]
 @rendermode InteractiveServer
+@using System.Globalization
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
@@ -15,6 +16,7 @@
     <h1>Кабинет маркетолога</h1>
     <div class="list-actions">
         <a class="btn btn-outline-secondary" href="marketing/seo">SEO и мета-теги</a>
+        <a class="btn btn-outline-secondary" href="marketing/analytics">Аналитика</a>
         <a class="btn btn-primary" href="marketing/campaigns/edit">Создать кампанию</a>
     </div>
 </div>
@@ -105,6 +107,96 @@ else
             </Row>
         </DataList>
     </div>
+
+    <div class="d-flex align-items-center gap-2 mb-3 flex-wrap mt-4">
+        <span class="filter-label">Период графиков:</span>
+        <button type="button" class='chip @(PeriodMonths == 1 ? "chip-active" : "")' @onclick='() => SetPeriod(1)'>1 мес</button>
+        <button type="button" class='chip @(PeriodMonths == 3 ? "chip-active" : "")' @onclick='() => SetPeriod(3)'>3 мес</button>
+        <button type="button" class='chip @(PeriodMonths == 6 ? "chip-active" : "")' @onclick='() => SetPeriod(6)'>6 мес</button>
+        <button type="button" class='chip @(PeriodMonths == 12 ? "chip-active" : "")' @onclick='() => SetPeriod(12)'>12 мес</button>
+        <button type="button" class='chip @(PeriodMonths is null ? "chip-active" : "")' @onclick='() => SetPeriod(null)'>За всё время</button>
+    </div>
+
+    <div class="chart-grid">
+        <div class="chart-card">
+            <h3 class="chart-title">Заявки по месяцам</h3>
+            @if (Timeline.Any(p => p.Count > 0))
+            {
+                <svg class="chart-svg" viewBox="0 0 720 240" role="img" aria-label="Гистограмма заявок по месяцам">
+                    @foreach (var (label, y) in LeadGridLines())
+                    {
+                        <line class="grid-line" x1="40" y1="@y" x2="704" y2="@y" />
+                        @SvgText("grid-text", 34, y + 4, "end", label)
+                    }
+                    @foreach (var bar in LeadBars())
+                    {
+                        <rect class="bar bar-lessons" x="@N(bar.X)" y="@N(bar.Y)" width="@N(bar.W)" height="@N(bar.H)" rx="3">
+                            <title>@bar.Title</title>
+                        </rect>
+                        @if (bar.Value.Length > 0)
+                        {
+                            @SvgText("bar-label", bar.X + bar.W / 2, bar.Y - 5, "middle", bar.Value)
+                        }
+                    }
+                    @foreach (var month in Timeline.Select((m, i) => (m, i)))
+                    {
+                        var x = ChartX0 + (ChartX1 - ChartX0) * (month.i + 0.5) / Timeline.Count;
+                        @SvgText("axis-text", x, 226, "middle", MonthLabel(month.m.Month))
+                    }
+                </svg>
+            }
+            else
+            {
+                <div class="chart-empty">Нет заявок за период</div>
+            }
+        </div>
+    </div>
+
+    <div class="chart-grid">
+        <div class="chart-card">
+            <h3 class="chart-title">По источникам</h3>
+            @if (Sources.Count == 0)
+            {
+                <div class="chart-empty">Нет данных</div>
+            }
+            else
+            {
+                <div class="stat-list">
+                    @foreach (var item in Sources)
+                    {
+                        <div class="stat-item">
+                            <span class="stat-item-label">@item.Source</span>
+                            <span class="stat-item-value">@item.Total</span>
+                            <span class="stat-item-sub">принято @item.Accepted (@item.ConversionPercent%)</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="chart-card">
+            <h3 class="chart-title">По направлениям</h3>
+            @if (Directions.Count == 0)
+            {
+                <div class="chart-empty">Нет данных</div>
+            }
+            else
+            {
+                <div class="stat-list">
+                    @foreach (var item in Directions)
+                    {
+                        <div class="stat-item">
+                            <span class="stat-item-label">@item.Direction</span>
+                            <span class="stat-item-value">@item.Total</span>
+                            <span class="stat-item-sub">принято @item.Accepted (@item.ConversionPercent%)</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
+    <p class="text-secondary mt-2">Данные Яндекс.Метрики появятся после подключения счётчика на публичном домене.</p>
 }
 
 @code {
@@ -117,6 +209,30 @@ else
     private decimal TotalSpent;
     private int TotalLeads;
     private int TotalAccepted;
+
+    private List<MarketingService.LeadPoint> Timeline = new();
+    private List<MarketingService.SourceStat> Sources = new();
+    private List<MarketingService.DirectionStat> Directions = new();
+    private int? PeriodMonths = 6;
+
+    private const double ChartX0 = 40;
+    private const double ChartX1 = 704;
+    private const double ChartY0 = 18;
+    private const double ChartY1 = 206;
+
+    private static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
+
+    private sealed record Bar(double X, double Y, double W, double H, string Label, string Value, string Title);
+
+    private static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static MarkupString SvgText(string cls, double x, double y, string anchor, string content)
+        => new($"<text class=\"{cls}\" x=\"{N(x)}\" y=\"{N(y)}\" text-anchor=\"{anchor}\">{System.Net.WebUtility.HtmlEncode(content)}</text>");
+
+    private static string MonthLabel(DateTime month) => Ru.DateTimeFormat.GetAbbreviatedMonthName(month.Month);
+
+    private static double IntAxisMax(double maxVal)
+        => maxVal <= 0 ? 4 : Math.Ceiling(maxVal / 4d) * 4;
 
     private string CostPerLeadText => MarketingService.CostPerLead(TotalSpent, TotalLeads) is decimal cpl
         ? cpl.ToString("N2")
@@ -131,7 +247,54 @@ else
         TotalSpent = Stats.Sum(s => s.Campaign.spent);
         TotalLeads = Stats.Sum(s => s.Leads);
         TotalAccepted = Stats.Sum(s => s.Accepted);
+        await LoadMetricsAsync();
         Ready = true;
+    }
+
+    private async Task SetPeriod(int? months)
+    {
+        if (PeriodMonths == months) return;
+        PeriodMonths = months;
+        await LoadMetricsAsync();
+    }
+
+    private async Task LoadMetricsAsync()
+    {
+        Timeline = await MarketingSvc.GetLeadTimelineAsync(PeriodMonths);
+        Sources = await MarketingSvc.GetSourceStatsAsync();
+        Directions = await MarketingSvc.GetDirectionStatsAsync();
+    }
+
+    private double LeadAxisMax => IntAxisMax(Timeline.Count > 0 ? Timeline.Max(p => p.Count) : 0);
+
+    private IEnumerable<(string Label, double Y)> LeadGridLines()
+    {
+        var max = LeadAxisMax;
+        for (var i = 1; i < 4; i++)
+        {
+            var v = max * i / 4;
+            yield return (v.ToString("0.#", CultureInfo.InvariantCulture), ChartY1 - v / max * (ChartY1 - ChartY0));
+        }
+    }
+
+    private IEnumerable<Bar> LeadBars()
+    {
+        var n = Timeline.Count;
+        if (n == 0) yield break;
+        var slot = (ChartX1 - ChartX0) / n;
+        var w = slot * 0.58;
+        var max = LeadAxisMax;
+        for (var i = 0; i < n; i++)
+        {
+            var point = Timeline[i];
+            var h = point.Count > 0 ? point.Count / max * (ChartY1 - ChartY0) : 0;
+            var x = ChartX0 + i * slot + (slot - w) / 2;
+            yield return new Bar(
+                x, ChartY1 - h, w, Math.Max(h, 1),
+                MonthLabel(point.Month),
+                point.Count > 0 ? point.Count.ToString() : "",
+                $"{MonthLabel(point.Month)}: {point.Count} заявок");
+        }
     }
 
     private async Task DeleteAsync(AdCampaign campaign)

@@ -1,0 +1,389 @@
+@page "/marketing/analytics"
+@attribute [Authorize(Policy = "MarketingAccess")]
+@rendermode InteractiveServer
+@using System.Globalization
+@using AcademyAgain.Models
+@using AcademyAgain.Helpers
+@using AcademyAgain.Services
+@inject MarketingService MarketingSvc
+@inject AuditLogger Audit
+
+<PageTitle>Аналитика маркетолога</PageTitle>
+
+<div class="list-header">
+    <h1>Аналитика</h1>
+    <div class="list-actions">
+        <a class="btn btn-outline-secondary" href="marketing">Кабинет маркетолога</a>
+    </div>
+</div>
+
+@if (Error is not null)
+{
+    <div class="alert alert-danger">@Error</div>
+}
+@if (Message is not null)
+{
+    <div class="alert alert-success">@Message</div>
+}
+
+@if (!Ready)
+{
+    <p class="text-secondary">Загрузка…</p>
+}
+else
+{
+    <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
+        <span class="filter-label">Период:</span>
+        <button type="button" class='chip @(PeriodMonths == 1 ? "chip-active" : "")' @onclick='() => SetPeriod(1)'>1 мес</button>
+        <button type="button" class='chip @(PeriodMonths == 3 ? "chip-active" : "")' @onclick='() => SetPeriod(3)'>3 мес</button>
+        <button type="button" class='chip @(PeriodMonths == 6 ? "chip-active" : "")' @onclick='() => SetPeriod(6)'>6 мес</button>
+        <button type="button" class='chip @(PeriodMonths == 12 ? "chip-active" : "")' @onclick='() => SetPeriod(12)'>12 мес</button>
+        <button type="button" class='chip @(PeriodMonths is null ? "chip-active" : "")' @onclick='() => SetPeriod(null)'>За всё время</button>
+        <button type="button" class='chip @(CompareMode ? "chip-active" : "")' @onclick='() => SetMode(true)'>Сравнение в %</button>
+        <button type="button" class='chip @(!CompareMode ? "chip-active" : "")' @onclick='() => SetMode(false)'>По отдельности</button>
+    </div>
+
+    <div class="legend" role="group" aria-label="Линии графика">
+        @foreach (var series in Data.Series)
+        {
+            <label class="legend-item @(Contains(ActiveKey, series.Key) ? "legend-active" : "") @(Hidden.Contains(series.Key) ? "legend-off" : "")"
+                   @onclick="() => SetActive(series.Key)">
+                <input type="checkbox" checked="@(!Hidden.Contains(series.Key))"
+                       @onchange="() => ToggleSeries(series.Key)" aria-label="Показать @series.Name" />
+                <span class="swatch" style="background-color:@series.Color"></span>
+                <span>@series.Name</span>
+            </label>
+        }
+    </div>
+
+    @if (CompareMode)
+    {
+        <div class="chart-card">
+            <h3 class="chart-title">Сравнение метрик, % от максимума</h3>
+            @if (Data.Months.Count > 0)
+            {
+                <svg class="chart-svg" viewBox="0 0 720 240" role="img" aria-label="Линейный график сравнения метрик в процентах">
+                    @foreach (var (label, y) in CompareGridLines())
+                    {
+                        <line class="grid-line" x1="40" y1="@y" x2="704" y2="@y" />
+                        @SvgText("grid-text", 34, y + 4, "end", label)
+                    }
+                    @foreach (var series in VisibleSeries())
+                    {
+                        <polyline class="poly-line" style="stroke:@series.Color"
+                                  points="@PolylinePoints(Normalized(series))" />
+                    }
+                    @foreach (var marker in ActiveMarkers())
+                    {
+                        <circle class="point-marker" cx="@N(marker.X)" cy="@N(marker.Y)" r="3.5" style="fill:@marker.Color">
+                            <title>@marker.Title</title>
+                        </circle>
+                    }
+                    @foreach (var growth in GrowthMarkers())
+                    {
+                        <circle class="growth-marker" cx="@N(growth.X)" cy="@N(growth.Y)" r="6" style="stroke:@growth.Color">
+                            <title>@growth.Title</title>
+                        </circle>
+                        @SvgText("growth-label", growth.X, growth.Y - 10, "middle", growth.Label)
+                    }
+                    @foreach (var month in Data.Months.Select((m, i) => (m, i)))
+                    {
+                        var x = ChartX0 + (ChartX1 - ChartX0) * (month.i + 0.5) / Data.Months.Count;
+                        @SvgText("axis-text", x, 226, "middle", MonthLabel(month.m))
+                    }
+                </svg>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="chart-grid">
+            @foreach (var series in Data.Series)
+            {
+                <div class="chart-card">
+                    <h3 class="chart-title">@series.Name</h3>
+                    @if (series.Values.Any(v => v > 0))
+                    {
+                        <svg class="chart-svg" viewBox="0 0 720 240" role="img" aria-label="Линейный график @series.Name">
+                            @foreach (var (label, y) in OwnGridLines(series))
+                            {
+                                <line class="grid-line" x1="40" y1="@y" x2="704" y2="@y" />
+                                @SvgText("grid-text", 34, y + 4, "end", label)
+                            }
+                            <polyline class="poly-line" style="stroke:@series.Color"
+                                      points="@PolylinePoints(Normalized(series))" />
+                            @foreach (var point in OwnPoints(series))
+                            {
+                                <circle class="point-marker" cx="@N(point.X)" cy="@N(point.Y)" r="3.5" style="fill:@series.Color">
+                                    <title>@point.Title</title>
+                                </circle>
+                                @SvgText("point-label", point.X, point.Y - 8, "middle", point.Label)
+                            }
+                            @foreach (var month in Data.Months.Select((m, i) => (m, i)))
+                            {
+                                var x = ChartX0 + (ChartX1 - ChartX0) * (month.i + 0.5) / Data.Months.Count;
+                                @SvgText("axis-text", x, 226, "middle", MonthLabel(month.m))
+                            }
+                        </svg>
+                    }
+                    else
+                    {
+                        <div class="chart-empty">Нет данных за период</div>
+                    }
+                </div>
+            }
+        </div>
+    }
+
+    <div class="chart-grid">
+        <div class="chart-card">
+            <h3 class="chart-title">Цвета линий</h3>
+            <div class="chart-color-list">
+                @foreach (var item in ColorItems)
+                {
+                    <div class="chart-color-row">
+                        <span class="swatch swatch-lg" style="background-color:@item.Color"></span>
+                        <span class="chart-color-name">@item.Name</span>
+                        <input type="color" class="chart-color-input" value="@item.Color"
+                               @onchange="(e) => SaveColorAsync(item.Key, e.Value?.ToString())" />
+                        <span class="chart-color-meta">@((item.Custom ? $"изменён {item.ChangedAt:dd.MM.yyyy}" : "по умолчанию"))</span>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool Ready;
+    private string? Message;
+    private string? Error;
+
+    private MarketingService.AnalyticsData Data = new(Array.Empty<DateTime>(), Array.Empty<MarketingService.AnalyticsSeries>());
+    private List<MarketingService.ChartColorItem> ColorItems = new();
+    private int? PeriodMonths = 6;
+    private bool CompareMode = true;
+    private string? ActiveKey = MetricSetting.KeyVisits;
+    private readonly HashSet<string> Hidden = new();
+
+    private const double ChartX0 = 40;
+    private const double ChartX1 = 704;
+    private const double ChartY0 = 18;
+    private const double ChartY1 = 206;
+
+    private static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
+    private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+    private sealed record SvgPoint(double X, double Y, string Color, string Title, string Label);
+    private sealed record GrowthMark(int Index, double X, double Y, string Color, string Title, string Label);
+
+    private static string N(double v) => v.ToString("0.##", Inv);
+
+    private static MarkupString SvgText(string cls, double x, double y, string anchor, string content)
+        => new($"<text class=\"{cls}\" x=\"{N(x)}\" y=\"{N(y)}\" text-anchor=\"{anchor}\">{System.Net.WebUtility.HtmlEncode(content)}</text>");
+
+    private static string MonthLabel(DateTime month) => Ru.DateTimeFormat.GetMonthName(month.Month);
+
+    private static string Slug(string key) => key switch
+    {
+        MetricSetting.KeyRevenue => "выручка",
+        MetricSetting.KeyBuyers => "покупатель",
+        MetricSetting.KeyRegistrations => "регистраций",
+        _ => "визитов",
+    };
+
+    private string FormatValue(MarketingService.AnalyticsSeries series, decimal value)
+    {
+        var rounded = (long)Math.Round(value);
+        var text = rounded.ToString("N0", Inv);
+        return series.Key == MetricSetting.KeyRevenue ? $"{text} ₽" : text;
+    }
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        Error = null;
+        Message = null;
+        Data = await MarketingSvc.GetAnalyticsAsync(PeriodMonths);
+        ColorItems = await MarketingSvc.GetChartSettingsAsync();
+        foreach (var series in Data.Series)
+        {
+            if (ActiveKey is null && !Hidden.Contains(series.Key))
+            {
+                ActiveKey = series.Key;
+            }
+        }
+        Ready = true;
+    }
+
+    private async Task SetPeriod(int? months)
+    {
+        if (PeriodMonths == months) return;
+        PeriodMonths = months;
+        await LoadAsync();
+    }
+
+    private void SetMode(bool compare)
+    {
+        if (CompareMode == compare) return;
+        CompareMode = compare;
+    }
+
+    private void ToggleSeries(string key)
+    {
+        if (!Hidden.Add(key))
+        {
+            Hidden.Remove(key);
+        }
+        if (Equals(ActiveKey, key) && Hidden.Contains(key))
+        {
+            ActiveKey = Data.Series.FirstOrDefault(s => !Hidden.Contains(s.Key))?.Key;
+        }
+    }
+
+    private void SetActive(string key)
+    {
+        if (!Hidden.Contains(key))
+        {
+            ActiveKey = key;
+        }
+    }
+
+    private static bool Contains(string? active, string key) => Equals(active, key);
+
+    private async Task SaveColorAsync(string key, string? value)
+    {
+        Error = null;
+        Message = null;
+        var actorId = await Audit.ResolveUserIdAsync() ?? 0;
+        var result = await MarketingSvc.SaveChartSettingAsync(actorId, key, value ?? string.Empty);
+        if (result.Ok)
+        {
+            Message = result.Message;
+        }
+        else
+        {
+            Error = result.Message;
+        }
+        await LoadAsync();
+    }
+
+    private IEnumerable<MarketingService.AnalyticsSeries> VisibleSeries()
+        => Data.Series.Where(s => !Hidden.Contains(s.Key));
+
+    /// <summary>Значения серии в процентах от её собственного максимума: 0..100.</summary>
+    private static decimal[] Normalized(MarketingService.AnalyticsSeries series)
+    {
+        var max = series.Values.Count > 0 ? series.Values.Max() : 0m;
+        if (max <= 0) return series.Values.Select(_ => 0m).ToArray();
+        return series.Values.Select(v => v > 0 ? v / max * 100m : 0m).ToArray();
+    }
+
+    private static string PolylinePoints(decimal[] normalized)
+    {
+        var n = normalized.Length;
+        if (n == 0) return "";
+        var sb = new System.Text.StringBuilder();
+        for (var i = 0; i < n; i++)
+        {
+            var x = ChartX0 + (ChartX1 - ChartX0) * (i + 0.5) / n;
+            var y = ChartY1 - (double)normalized[i] / 100d * (ChartY1 - ChartY0);
+            if (i > 0) sb.Append(' ');
+            sb.Append(N(x)).Append(',').Append(N(y));
+        }
+        return sb.ToString();
+    }
+
+    private IEnumerable<(string Label, double Y)> CompareGridLines()
+    {
+        for (var i = 0; i <= 4; i++)
+        {
+            var percent = i * 25;
+            yield return ($"{percent}%", ChartY1 - percent / 100d * (ChartY1 - ChartY0));
+        }
+    }
+
+    private double OwnMax(MarketingService.AnalyticsSeries series)
+        => (double)Math.Ceiling((double)(series.Values.Count > 0 ? series.Values.Max() : 0) / 4d) * 4;
+
+    private IEnumerable<(string Label, double Y)> OwnGridLines(MarketingService.AnalyticsSeries series)
+    {
+        var max = OwnMax(series);
+        for (var i = 1; i < 4; i++)
+        {
+            var v = max * i / 4;
+            yield return (FormatOwnLabel(series, v), ChartY1 - v / max * (ChartY1 - ChartY0));
+        }
+    }
+
+    private string FormatOwnLabel(MarketingService.AnalyticsSeries series, double v)
+        => series.Key == MetricSetting.KeyRevenue && v >= 1000
+            ? $"{v / 1000:0.#}К"
+            : $"{v:0.#}";
+
+    /// <summary>Маркеры месяца активной линии со значением и процентом.</summary>
+    private IEnumerable<SvgPoint> ActiveMarkers()
+    {
+        var active = Data.Series.FirstOrDefault(s => Contains(ActiveKey, s.Key));
+        if (active is null || Hidden.Contains(active.Key)) yield break;
+
+        var normalized = Normalized(active);
+        var n = normalized.Length;
+        for (var i = 0; i < n; i++)
+        {
+            if (normalized[i] <= 0) continue;
+            var x = ChartX0 + (ChartX1 - ChartX0) * (i + 0.5) / n;
+            var y = ChartY1 - (double)normalized[i] / 100d * (ChartY1 - ChartY0);
+            yield return new SvgPoint(
+                x, y, active.Color,
+                $"{MonthLabel(Data.Months[i])}: {FormatValue(active, active.Values[i])} ({normalized[i].ToString("0.#", Inv)}%)",
+                "");
+        }
+    }
+
+    /// <summary>Маркер месяца максимального прироста активной линии: «+N%».</summary>
+    private IEnumerable<GrowthMark> GrowthMarkers()
+    {
+        var active = Data.Series.FirstOrDefault(s => Contains(ActiveKey, s.Key));
+        if (active is null || Hidden.Contains(active.Key)) yield break;
+
+        var normalized = Normalized(active);
+        var best = -1;
+        var bestDelta = 0m;
+        for (var i = 1; i < normalized.Length; i++)
+        {
+            var delta = normalized[i] - normalized[i - 1];
+            if (delta > bestDelta)
+            {
+                bestDelta = delta;
+                best = i;
+            }
+        }
+        if (best <= 0 || bestDelta <= 0) yield break;
+
+        var x = ChartX0 + (ChartX1 - ChartX0) * (best + 0.5) / normalized.Length;
+        var y = ChartY1 - (double)normalized[best] / 100d * (ChartY1 - ChartY0);
+        yield return new GrowthMark(
+            best, x, y, active.Color,
+            $"{MonthLabel(Data.Months[best])}: прирост {bestDelta.ToString("0.#", Inv)}% относительно {MonthLabel(Data.Months[best - 1])}",
+            $"+{bestDelta.ToString("0.#", Inv)}%");
+    }
+
+    /// <summary>Точки по месяцам для отдельного графика (со значениями внутри).</summary>
+    private IEnumerable<SvgPoint> OwnPoints(MarketingService.AnalyticsSeries series)
+    {
+        var max = OwnMax(series);
+        var n = series.Values.Count;
+        for (var i = 0; i < n; i++)
+        {
+            if (series.Values[i] <= 0) continue;
+            var x = ChartX0 + (ChartX1 - ChartX0) * (i + 0.5) / n;
+            var y = ChartY1 - (double)series.Values[i] / max * (ChartY1 - ChartY0);
+            yield return new SvgPoint(
+                x, y, series.Color,
+                $"{MonthLabel(Data.Months[i])}: {FormatValue(series, series.Values[i])}",
+                FormatValue(series, series.Values[i]));
+        }
+    }
+}

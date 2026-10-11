@@ -51,6 +51,7 @@ else
         {
             var applied = AppliedIds.Contains(v.VacancyId);
             <div class="pub-card">
+                <JsonLd Json="@(AcademyAgain.Helpers.JsonLdSchemas.JobPosting(v.Title, $"/vacancies", v.CreatedAt, "Академия"))" />
                 <h3 class="mb-2">
                     @v.Title
                     @if (applied)
@@ -84,7 +85,7 @@ else
 }
 
 @code {
-    private sealed record VacancyRow(int VacancyId, string Title, int? TargetRoleId, string Position, string? Description, string? Discipline);
+    private sealed record VacancyRow(int VacancyId, string Title, int? TargetRoleId, string Position, string? Description, string? Discipline, DateTime? CreatedAt);
 
     private List<VacancyRow> Rows = new();
     private HashSet<int> AppliedIds = new();
@@ -123,7 +124,8 @@ else
                 v.description,
                 v.discipline_id is int did && disciplines.TryGetValue(did, out var dn) && !string.IsNullOrWhiteSpace(dn)
                     ? dn
-                    : null))
+                    : null,
+                v.created_at))
             .ToList();
 
         if (Role == "teacher_candidate")

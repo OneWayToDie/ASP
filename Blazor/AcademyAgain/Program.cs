@@ -131,6 +131,8 @@ app.UseAuthorization();
 
 app.UseAntiforgery();
 
+app.UseVisitTracking();
+
 app.MapStaticAssets();
 app.MapGet("/photo/{userId:int}", async (int userId, IDbContextFactory<AcademyAgainContext> dbFactory, HttpContext http) =>
 {

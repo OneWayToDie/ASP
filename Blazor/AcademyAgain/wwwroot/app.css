@@ -2308,6 +2308,159 @@ html[data-theme="dark"] .cell-grade-2 { background: rgba(220, 53, 69, 0.2); colo
     text-align: center;
 }
 
+/* ===== Метрики маркетолога: список источников/направлений ===== */
+.stat-list
+{
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.stat-item
+{
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: baseline;
+    gap: 0.75rem;
+    padding: 0.45rem 0;
+    border-bottom: 1px solid var(--app-border);
+}
+
+.stat-item:last-child
+{
+    border-bottom: none;
+}
+
+.stat-item-label
+{
+    font-size: 0.9rem;
+    color: var(--app-text);
+    overflow-wrap: anywhere;
+}
+
+.stat-item-value
+{
+    font-size: 1.1rem;
+    font-weight: 800;
+    color: var(--app-accent);
+    font-variant-numeric: tabular-nums;
+}
+
+.stat-item-sub
+{
+    font-size: 0.8rem;
+    color: var(--app-text-secondary);
+    text-align: right;
+    white-space: nowrap;
+}
+
+/* ===== Аналитика маркетолога: легенда, графики, цвета линий ===== */
+.legend
+{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+    margin-bottom: 1rem;
+    padding: 0.6rem 0.8rem;
+    background: var(--app-surface-2);
+    border: 1px solid var(--app-border);
+    border-radius: 8px;
+}
+
+.legend-item
+{
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    cursor: pointer;
+    font-size: 0.9rem;
+    color: var(--app-text);
+    user-select: none;
+}
+
+.legend-item input
+{
+    cursor: pointer;
+}
+
+.legend-item.legend-off
+{
+    opacity: 0.45;
+    text-decoration: line-through;
+}
+
+.legend-active
+{
+    font-weight: 700;
+}
+
+.swatch
+{
+    display: inline-block;
+    width: 0.9rem;
+    height: 0.9rem;
+    border-radius: 4px;
+    border: 1px solid rgba(0, 0, 0, 0.18);
+}
+
+.swatch-lg
+{
+    width: 1.15rem;
+    height: 1.15rem;
+}
+
+.growth-marker
+{
+    fill: rgba(255, 255, 255, 0.95);
+    stroke-width: 3;
+}
+
+.growth-label
+{
+    fill: var(--app-text-primary);
+    font-size: 17px;
+    font-weight: 800;
+    text-anchor: middle;
+}
+
+.chart-color-list
+{
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+}
+
+.chart-color-row
+{
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.chart-color-name
+{
+    min-width: 9rem;
+    font-size: 0.92rem;
+    color: var(--app-text);
+}
+
+.chart-color-input
+{
+    width: 3rem;
+    height: 2rem;
+    padding: 0.15rem;
+    border: 1px solid var(--app-border);
+    border-radius: 6px;
+    background: var(--app-surface);
+    cursor: pointer;
+}
+
+.chart-color-meta
+{
+    font-size: 0.78rem;
+    color: var(--app-text-secondary);
+}
+
 /* ===== ÐÐ°Ð»ÐµÐ½Ð´Ð°ÑÑ ÑÐ°ÑÐ¿Ð¸ÑÐ°Ð½Ð¸Ñ ===== */
 .cal-toolbar 
 {

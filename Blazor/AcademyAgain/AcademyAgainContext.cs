@@ -62,6 +62,10 @@ public class AcademyAgainContext(DbContextOptions<AcademyAgainContext> options) 
     { get; set; } = default!;
     public DbSet<AcademyAgain.Models.SeoMeta> SeoMetas
     { get; set; } = default!;
+    public DbSet<AcademyAgain.Models.SiteVisit> SiteVisits
+    { get; set; } = default!;
+    public DbSet<AcademyAgain.Models.MetricSetting> MetricSettings
+    { get; set; } = default!;
     public DbSet<AcademyAgain.Models.Vacancy> Vacancies
     { get; set; } = default!;
     public DbSet<AcademyAgain.Models.VacancyApplication> VacancyApplications
@@ -229,6 +233,12 @@ public class AcademyAgainContext(DbContextOptions<AcademyAgainContext> options) 
         // Мета страниц: ключ один на страницу.
         modelBuilder.Entity<AcademyAgain.Models.SeoMeta>()
             .HasIndex(s => s.page_key)
+            .IsUnique();
+
+        // Посещаемость сайта: одна строка на день+путь — по ней опасные
+        // (просмотры одного адреса за день) укладываются в одну запись.
+        modelBuilder.Entity<AcademyAgain.Models.SiteVisit>()
+            .HasIndex(v => new { v.visit_date, v.path })
             .IsUnique();
         modelBuilder.Entity<AcademyAgain.Models.VacancyApplication>()
             .HasQueryFilter(v => !v.is_deleted);

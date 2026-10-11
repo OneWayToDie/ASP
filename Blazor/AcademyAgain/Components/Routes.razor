@@ -18,7 +18,11 @@
     </Found>
     <NotFound>
         <LayoutView Layout="typeof(Layout.MainLayout)">
-            <RedirectToNotFound />
+            <div class="container py-5">
+                <h1>Страница не найдена</h1>
+                <p>Запрашиваемая страница не существует или была перемещена.</p>
+                <a class="btn btn-primary" href="/">На главную</a>
+            </div>
         </LayoutView>
     </NotFound>
 </Router>

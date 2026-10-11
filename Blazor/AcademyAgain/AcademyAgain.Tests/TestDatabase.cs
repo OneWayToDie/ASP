@@ -303,6 +303,8 @@ ORDER BY c.column_id";
 		/// </summary>
 		private static readonly string[] WipeOrder =
 		[
+			"SiteVisits",
+			"MetricSettings",
 			"HomeworkFiles",
 			"HomeworkSubmissions",
 			"Homeworks",

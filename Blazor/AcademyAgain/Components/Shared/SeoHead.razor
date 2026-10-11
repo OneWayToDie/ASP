@@ -2,6 +2,7 @@
 @using AcademyAgain.Helpers
 @using Microsoft.EntityFrameworkCore
 @inject IDbContextFactory<AcademyAgainContext> DbFactory
+@inject IHttpContextAccessor HttpAccessor
 
 <PageTitle>@ResolvedTitle</PageTitle>
 <HeadContent>
@@ -12,9 +13,20 @@
         <meta property="og:description" content="@ResolvedDescription" />
     }
     <meta property="og:type" content="@OgType" />
+    <meta property="og:site_name" content="Академия" />
+    <meta property="og:locale" content="ru_RU" />
     @if (!string.IsNullOrWhiteSpace(OgImage))
     {
         <meta property="og:image" content="@OgImage" />
+    }
+    else
+    {
+        <meta property="og:image" content="/images/favicon-180.png" />
+    }
+    @if (!string.IsNullOrWhiteSpace(CanonicalAbsolute))
+    {
+        <meta property="og:url" content="@CanonicalAbsolute" />
+        <link rel="canonical" href="@CanonicalAbsolute" />
     }
 </HeadContent>
 
@@ -31,6 +43,9 @@
 
     [Parameter] public string? OgImage { get; set; }
 
+    /// <summary>Явный canonical (если не задан — строим из текущего запроса, без query).</summary>
+    [Parameter] public string? CanonicalUrl { get; set; }
+
     private string? metaTitle;
     private string? metaDescription;
     private bool loaded;
@@ -44,6 +59,35 @@
 
     private string ResolvedDescription =>
         FirstOr(Description, metaDescription, Fallback.Description, string.Empty);
+
+    private string? CanonicalAbsolute
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(CanonicalUrl))
+            {
+                return CanonicalUrl.Trim();
+            }
+
+            var http = HttpAccessor.HttpContext;
+            if (http == null)
+            {
+                return null;
+            }
+
+            var request = http.Request;
+            var scheme = request.Scheme;
+            var host = request.Host.Value;
+            var path = request.PathBase.HasValue
+                ? request.PathBase.Value + request.Path.Value
+                : request.Path.Value;
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                path = "/";
+            }
+            return $"{scheme}://{host}{path}";
+        }
+    }
 
     protected override async Task OnParametersSetAsync()
     {

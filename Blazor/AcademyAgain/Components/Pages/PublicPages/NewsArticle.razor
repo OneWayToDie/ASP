@@ -28,6 +28,7 @@ else if (article is not null)
 
     <div class="news-article-body">@article.body</div>
 
+    <JsonLd Json="@(AcademyAgain.Helpers.JsonLdSchemas.NewsArticle(article.title, $"/news/{article.news_id}", article.published_at, article.published_at, AcademyAgain.Helpers.StripHtml.From(article.body), null))" />
     <p class="mt-4">
         <a href="news">← Все новости</a>
     </p>
