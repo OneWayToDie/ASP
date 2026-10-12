@@ -38,19 +38,13 @@
 @foreach (var item in Model) {
         <tr>
             <td>
-                @Html.DisplayFor(model => item.CourseID)
-            </td>
-            <td>
-                @Html.DisplayFor(model => item.StudentID)
-            </td>
-            <td>
                 @Html.DisplayFor(model => item.Grade)
             </td>
             <td>
-                @Html.DisplayFor(model => item.Course)
+                @item.Course.Title
             </td>
             <td>
-                @Html.DisplayFor(model => item.Student)
+                @item.Student.FullName
             </td>
             <td>
                 <a asp-action="Edit" asp-route-id="@item.EnrollmentID">Edit</a> |

@@ -1,4 +1,4 @@
-@model ContosoUniversity.Models.ViewModels.InstructorIndexData
+п»ї@model ContosoUniversity.Models.ViewModels.InstructorIndexData
 
 @{
     ViewData["Title"] = "Index";
@@ -26,7 +26,8 @@
             </th>
             <th>
                 Courses
-            </th> 
+            </th>
+            <th></th>
         </tr>
     </thead>
     <tbody>
@@ -46,31 +47,22 @@
                     @Html.DisplayFor(model => item.HireDate)
                 </td>
                 <td>
-                    @Html.DisplayFor(model => item.FullName)
+                    @if (item.OfficeAssignments != null)
+                    {
+                        @item.OfficeAssignments.Location
+                    }
                 </td>
                 <td>
-                    @Html.DisplayFor(model => item.CourseAssignments)
-                </td>
-                <td>
-                    @Html.DisplayFor(model => item.OfficeAssignments)
+                    @foreach (CourseAssignment ca in item.CourseAssignments)
+                    {
+                        @ca.Course.CourseID @ca.Course.Title<br/>
+                    }
                 </td>
                 <td>
                     <a asp-action="Index" asp-route-id="@item.ID">Select</a> |
                     <a asp-action="Edit" asp-route-id="@item.ID">Edit</a> |
                     <a asp-action="Details" asp-route-id="@item.ID">Details</a> |
                     <a asp-action="Delete" asp-route-id="@item.ID">Delete</a>
-                </td>
-                <td>
-                    @if (item.OfficeAssignments != null)
-                    {
-                        @item.OfficeAssignments.Location;   
-                    }
-                </td>
-                <td>
-                    @foreach (CourseAssignment ca in item.CourseAssignments)
-                    {
-                        @ca.Course.CourseID @ca.Course.Title<br/>  
-                    }
                 </td>
             </tr>
     }
@@ -80,7 +72,7 @@
 
 @if (Model.Courses != null)
 {
-    <h3>Курсы, которые не ведёт выбранный интсруктор:</h3>
+    <h3>РљСѓСЂСЃС‹, РєРѕС‚РѕСЂС‹Рµ РІРµРґС‘С‚ СЌС‚РѕС‚ РёРЅСЃС‚СЂСѓРєС‚РѕСЂ:</h3>
     <table class="table">
         <thead>
             <tr>
@@ -105,5 +97,28 @@
             }
         </tbody>
 
+    </table>
+}
+
+@if (Model.Enrollments != null)
+{
+    <h3>РЎС‚СѓРґРµРЅС‚С‹, Р·Р°С‡РёСЃР»РµРЅРЅС‹Рµ РЅР° РєСѓСЂСЃ:</h3>
+    <table class="table">
+        <thead>
+            <tr>
+                <th>РЎС‚СѓРґРµРЅС‚</th>
+                <th>РћС†РµРЅРєР°</th>
+            </tr>
+        </thead>
+
+        <tbody>
+            @foreach (Enrollment enrollment in Model.Enrollments)
+            {
+                <tr>
+                    <td>@enrollment.Student.FullName</td>
+                    <td>@enrollment.Grade</td>
+                </tr>   
+            }
+        </tbody>
     </table>
 }

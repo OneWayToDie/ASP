@@ -1,4 +1,4 @@
-
+ï»¿
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using ContosoUniversity.Models;
@@ -32,7 +32,7 @@ public class InstructorsController : Controller
         if (id != null)
         {
             ViewData["InstructorID"] = id.Value;
-			Instructor instructor = viewModel.Instructors.Where(i => i.ID == id.Value).Single(); // <-- äåêëàðàöèÿ çäåñü
+			Instructor instructor = viewModel.Instructors.Where(i => i.ID == id.Value).Single(); // <-- Ð´ÐµÐºÐ»Ð°Ñ€Ð°Ñ†Ð¸Ñ Ð·Ð´ÐµÑÑŒ
             viewModel.Courses = instructor.CourseAssignments.Select(s => s.Course);
 
 		}

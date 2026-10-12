@@ -1,4 +1,4 @@
-@* @model IEnumerable<ContosoUniversity.Models.Student> *@
+п»ї@* @model IEnumerable<ContosoUniversity.Models.Student> *@
 
 @model PaginatedList<Student>
 
@@ -7,17 +7,17 @@
 }
 
 <div class="controls">
-    <h1>База данных по студентам</h1>
+    <h1>Р‘Р°Р·Р° РґР°РЅРЅС‹С… РїРѕ СЃС‚СѓРґРµРЅС‚Р°Рј</h1>
 
     <p>
-        <a asp-action="Create" class="btn btn-primary">Добавить студента</a>
+        <a asp-action="Create" class="btn btn-primary">Р”РѕР±Р°РІРёС‚СЊ СЃС‚СѓРґРµРЅС‚Р°</a>
     </p>
 
     <form asp-action="Index" method="get">
         <div>
-            <label>Поиск по имени: <input type="search" name="SearchString" value="@ViewData["CurrentFilter"]" /></label>
-            <input type="submit" value="Найти" class="btn btn-def" />
-            <a asp-action="Index" class="btn btn-secondary">Сброс</a>
+            <label>РџРѕРёСЃРє РїРѕ РёРјРµРЅРё: <input type="search" name="SearchString" value="@ViewData["CurrentFilter"]" /></label>
+            <input type="submit" value="РќР°Р№С‚Рё" class="btn btn-def" />
+            <a asp-action="Index" class="btn btn-secondary">РЎР±СЂРѕСЃ</a>
         </div>
     </form>
 </div>
