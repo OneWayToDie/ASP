@@ -8,7 +8,10 @@ namespace ContosoUniversity.Models
 		[DatabaseGenerated(DatabaseGeneratedOption.None)]	//Отключает автоинкремент в таблице
 		public int CourseID { get; set; }
 		public string Title { get; set; }
+		[Range(0,5)]
 		public int Credits	{get; set; }
+
+		public int DepartmentID { get; set; }
 
 		//Navigation properties:
 		public ICollection<Enrollment> Enrollments { get; set; }
