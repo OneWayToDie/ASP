@@ -56,6 +56,7 @@ public class InstructorsController : Controller
         }
 
         var instructor = await _context.Instructors
+            .Include(i => i.OfficeAssignments)
             .FirstOrDefaultAsync(m => m.ID == id);
         if (instructor == null)
         {
@@ -95,7 +96,12 @@ public class InstructorsController : Controller
             return NotFound();
         }
 
-        var instructor = await _context.Instructors.FindAsync(id);
+        var instructor = await _context
+                                        .Instructors
+                                        .Include(i => i.OfficeAssignments)
+                                        .AsNoTracking()
+                                        .FirstOrDefaultAsync(i => i.ID == id);
+
         if (instructor == null)
         {
             return NotFound();
@@ -114,6 +120,10 @@ public class InstructorsController : Controller
         {
             return NotFound();
         }
+
+        instructor = await _context.Instructors
+                                   .Include(i => i.OfficeAssignments)
+                                   .FirstOrDefaultAsync(i => i.ID == id);
 
         if (ModelState.IsValid)
         {
@@ -135,6 +145,31 @@ public class InstructorsController : Controller
             }
             return RedirectToAction(nameof(Index));
         }
+
+        Task<bool> ok = TryUpdateModelAsync<Instructor>
+        (
+            instructor,
+            "",
+            i => i.FirstName, i => i.LastName, instructor => i.HireDate, i => i.OfficeAssignments
+        );
+
+        if (ok.IsCompleted)
+        {
+            if (String.IsNullOrWhiteSpace(instructor.OfficeAssignments?.Location))
+                instructor.OfficeAssignments = null;
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex)
+            {
+                ModelState.AddModelError("", "Невозможно обновить данные");
+				return View(instructor);
+			}
+            return RedirectToAction(nameof(Details));
+        }
+
         return View(instructor);
     }
 
