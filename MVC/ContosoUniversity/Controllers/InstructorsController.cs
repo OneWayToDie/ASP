@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using ContosoUniversity.Models;
+using System.Reflection;
 
 public class InstructorsController : Controller
 {
@@ -99,6 +100,8 @@ public class InstructorsController : Controller
         var instructor = await _context
                                         .Instructors
                                         .Include(i => i.OfficeAssignments)
+                                        .Include(i => i.CourseAssignments)
+                                            .ThenInclude(ca => ca.Course)
                                         .AsNoTracking()
                                         .FirstOrDefaultAsync(i => i.ID == id);
 
@@ -107,6 +110,28 @@ public class InstructorsController : Controller
             return NotFound();
         }
         return View(instructor);
+    }
+
+    void PopulateASsignmentCourseData(Instructor instructor)
+    {
+        DbSet<Course> courses = _context.Courses;
+        HashSet<int> assignedCourses =  new HashSet<int>
+        (
+            instructor.CourseAssignments.Select(c =>  c.CourseID)
+        );
+        List<AssignedCourseData> viewModel = new List<AssignedCourseData>();
+        foreach (Course course in courses)
+        {
+            viewModel.Add
+            (
+                new AssignedCourseData 
+                { 
+                    CourseID = course.CourseID, 
+                    AssemblyTitleAttribute = course.Title, 
+                    Assigned = assignedCourses.Contains() 
+                }
+            );
+        }
     }
 
     // POST: INSTRUCTORS/Edit/5
