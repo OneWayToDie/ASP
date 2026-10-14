@@ -44,6 +44,33 @@
                 <span asp-validation-for="OfficeAssignments.Location" class="text-danger"></span>
             </div>
             <div class="form-group">
+                <div class="col-md-offset-2 col-md-10">
+                    <table>
+                        <tr>
+                            @{
+                                int count = 0;
+                                List<ContosoUniversity.Models.ViewModels.AssignedCourseData> courses = ViewBag.Courses;
+                                foreach (ContosoUniversity.Models.ViewModels.AssignedCourseData course in courses)
+                                {
+                                    if (count++ % 3 == 0)
+                                    {
+                                        @:</tr><tr>   
+                                    }
+                                    @:<td>
+                                    <input type="checkbox" 
+                                           name="selectedCourses"
+                                           value="@course.CourseID"
+                                           @(Html.Raw(course.Assigned ? "checked=\"checked\"" : ""))
+                                    />
+                                    @course.CourseID @: @course.Title
+                                    @:</td>   
+                                }
+                                @:</tr>
+                            }
+                    </table>
+                </div>
+            </div>
+            <div class="form-group">
                 <input type="submit" value="Save" class="btn btn-primary" />
             </div>
         </form>

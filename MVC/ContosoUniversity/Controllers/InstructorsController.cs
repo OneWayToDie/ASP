@@ -2,7 +2,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using ContosoUniversity.Models;
-using System.Reflection;
+using ContosoUniversity.Models.ViewModels;
 
 public class InstructorsController : Controller
 {
@@ -14,7 +14,7 @@ public class InstructorsController : Controller
     }
 
     // GET: INSTRUCTORS
-    public async Task<IActionResult> Index(int? id, int? courseID)    
+    public async Task<IActionResult> Index(int? id, int? courseID)
     {
         ContosoUniversity.Models.ViewModels.InstructorIndexData viewModel = new ContosoUniversity.Models.ViewModels.InstructorIndexData();
         viewModel.Instructors = await _context.Instructors
@@ -33,10 +33,10 @@ public class InstructorsController : Controller
         if (id != null)
         {
             ViewData["InstructorID"] = id.Value;
-			Instructor instructor = viewModel.Instructors.Where(i => i.ID == id.Value).Single(); // <-- декларация здесь
+            Instructor instructor = viewModel.Instructors.Where(i => i.ID == id.Value).Single(); // <-- декларация здесь
             viewModel.Courses = instructor.CourseAssignments.Select(s => s.Course);
 
-		}
+        }
         if (courseID != null)
         {
             ViewData["CourseID"] = courseID.Value;
@@ -90,7 +90,7 @@ public class InstructorsController : Controller
     }
 
     // GET: INSTRUCTORS/Edit/5
-    public async Task<IActionResult> Edit(int? id)
+    public async Task<IActionResult> Edit(int? id, string[] selectedCourses)
     {
         if (id == null)
         {
@@ -109,28 +109,73 @@ public class InstructorsController : Controller
         {
             return NotFound();
         }
+        PopulateASsignmentCourseData(instructor);
         return View(instructor);
     }
 
     void PopulateASsignmentCourseData(Instructor instructor)
     {
         DbSet<Course> courses = _context.Courses;
-        HashSet<int> assignedCourses =  new HashSet<int>
+        HashSet<int> assignedCourses = new HashSet<int>
         (
-            instructor.CourseAssignments.Select(c =>  c.CourseID)
+            instructor.CourseAssignments.Select(c => c.CourseID)
         );
         List<AssignedCourseData> viewModel = new List<AssignedCourseData>();
         foreach (Course course in courses)
         {
             viewModel.Add
             (
-                new AssignedCourseData 
-                { 
-                    CourseID = course.CourseID, 
-                    AssemblyTitleAttribute = course.Title, 
-                    Assigned = assignedCourses.Contains() 
+                new AssignedCourseData
+                {
+                    CourseID = course.CourseID,
+                    Title = course.Title,
+                    Assigned = assignedCourses.Contains(course.CourseID)
                 }
             );
+        }
+    }
+
+    void UpdateInstructorCourses(string[] selectedCourses, Instructor instructor)
+    {
+        if (selectedCourses == null)
+        {
+            instructor.CourseAssignments = new List<CourseAssignment>();
+            return;
+        }
+
+        HashSet<string> selectedCoursesHS = new HashSet<string>(selectedCourses);
+        HashSet<int> instructorCoursesHS = new HashSet<int>
+        (
+            instructor.CourseAssignments.Select(c => c.Course.CourseID)
+        );
+
+        foreach (Course course in _context.Courses)
+        {
+            if (selectedCoursesHS.Contains(course.CourseID.ToString()))
+            {
+                if (!instructorCoursesHS.Contains(course.CourseID))
+                {
+                    instructor.CourseAssignments.Add
+                    (
+                        new CourseAssignment
+                        {
+                            InstructorID = instructor.ID,
+                            CourseID = course.CourseID
+                        }
+                    );
+                }
+                else
+                {
+                    if (instructorCoursesHS.Contains(course.CourseID))
+                    {
+                        CourseAssignment courseToRemove =
+                            instructor
+                            .CourseAssignments
+                            .FirstOrDefault(i => i.CourseID == course.CourseID);
+                        _context.Remove(courseToRemove);
+                    }
+                }
+            }
         }
     }
 
@@ -171,14 +216,12 @@ public class InstructorsController : Controller
             return RedirectToAction(nameof(Index));
         }
 
-        Task<bool> ok = TryUpdateModelAsync<Instructor>
+        if (await TryUpdateModelAsync<Instructor>
         (
             instructor,
             "",
-            i => i.FirstName, i => i.LastName, instructor => i.HireDate, i => i.OfficeAssignments
-        );
-
-        if (ok.IsCompleted)
+            i => i.FirstName, i => i.LastName, i => i.HireDate, i => i.OfficeAssignments
+        ))
         {
             if (String.IsNullOrWhiteSpace(instructor.OfficeAssignments?.Location))
                 instructor.OfficeAssignments = null;
