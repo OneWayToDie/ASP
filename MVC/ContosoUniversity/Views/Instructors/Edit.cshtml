@@ -1,7 +1,7 @@
 @model ContosoUniversity.Models.Instructor
 
 @{
-    ViewData["Title"] = "Edit";
+	ViewData["Title"] = "Edit";
 }
 
 <h1>Edit</h1>
@@ -9,70 +9,67 @@
 <h4>Instructor</h4>
 <hr />
 <div class="row">
-    <div class="col-md-4">
-        <form asp-action="Edit">
-            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
-            <input type="hidden" asp-for="ID" />
-            <div class="form-group">
-                <label asp-for="LastName" class="control-label"></label>
-                <input asp-for="LastName" class="form-control" />
-                <span asp-validation-for="LastName" class="text-danger"></span>
-            </div>
-            <div class="form-group">
-                <label asp-for="FirstName" class="control-label"></label>
-                <input asp-for="FirstName" class="form-control" />
-                <span asp-validation-for="FirstName" class="text-danger"></span>
-            </div>
-            <div class="form-group">
-                <label asp-for="HireDate" class="control-label"></label>
-                <input asp-for="HireDate" class="form-control" />
-                <span asp-validation-for="HireDate" class="text-danger"></span>
-            </div>
-            <div class="form-group">
-                <label asp-for="FullName" class="control-label"></label>
-                <input asp-for="FullName" class="form-control" />
-                <span asp-validation-for="FullName" class="text-danger"></span>
-            </div>
-            <div class="form-group">
-                <label asp-for="CourseAssignments" class="control-label"></label>
-                <input asp-for="CourseAssignments" class="form-control" />
-                <span asp-validation-for="CourseAssignments" class="text-danger"></span>
-            </div>
-            <div class="form-group">
-                <label asp-for="OfficeAssignments.Location" class="control-label"></label>
-                <input asp-for="OfficeAssignments.Location" class="form-control" />
-                <span asp-validation-for="OfficeAssignments.Location" class="text-danger"></span>
-            </div>
-            <div class="form-group">
-                <div class="col-md-offset-2 col-md-10">
-                    <table>
-                        <tr>
-                            @{
-                                int count = 0;
-                                List<ContosoUniversity.Models.ViewModels.AssignedCourseData> courses = ViewBag.Courses;
-                                foreach (ContosoUniversity.Models.ViewModels.AssignedCourseData course in courses)
-                                {
-                                    if (count++ % 3 == 0)
-                                    {
-                                        @:</tr><tr>   
-                                    }
-                                    @:<td>
-                                    <input type="checkbox" 
-                                           name="selectedCourses"
-                                           value="@course.CourseID"
-                                           @(Html.Raw(course.Assigned ? "checked=\"checked\"" : ""))
-                                    />
-                                    @course.CourseID @: @course.Title
-                                    @:</td>   
-                                }
-                                @:</tr>
-                            }
-                    </table>
-                </div>
-            </div>
-            <div class="form-group">
-                <input type="submit" value="Save" class="btn btn-primary" />
-            </div>
+	<div>
+		<form asp-action="Edit" style="width:100%;display:flex; justify-content:space-between;">
+			<div>
+				<div asp-validation-summary="ModelOnly" class="text-danger"></div>
+				<input type="hidden" asp-for="ID" />
+				<div class="form-group">
+					<label asp-for="LastName" class="control-label"></label>
+					<input asp-for="LastName" class="form-control" />
+					<span asp-validation-for="LastName" class="text-danger"></span>
+				</div>
+				<div class="form-group">
+					<label asp-for="FirstName" class="control-label"></label>
+					<input asp-for="FirstName" class="form-control" />
+					<span asp-validation-for="FirstName" class="text-danger"></span>
+				</div>
+				<div class="form-group">
+					<label asp-for="HireDate" class="control-label"></label>
+					<input asp-for="HireDate" class="form-control" />
+					<span asp-validation-for="HireDate" class="text-danger"></span>
+				</div>
+				<div class="form-group">
+					<label asp-for="OfficeAssignments.Location" class="control-label"></label>
+					<input asp-for="OfficeAssignments.Location" class="form-control" />
+					<span asp-validation-for="OfficeAssignments.Location" class="text-danger"></span>
+				</div>
+				<div class="form-group">
+					<input type="submit" value="Save" class="btn btn-primary" />
+				</div>
+			</div>
+			<div class="form-group" style="width:70%;">
+				@* <div class="col-md-offset-2 col-md-10"> *@
+				<div>
+					<table style="width:100%;">
+						<tr>
+							@{
+								int count = 0;
+								List<ContosoUniversity.Models.ViewModels.AssignedCourseData> courses 
+									= ViewBag.Courses;
+								foreach (ContosoUniversity.Models.ViewModels.AssignedCourseData course in courses)
+								{
+									if (count++ % 3 == 0)
+									{
+										@:</tr><tr>
+									}
+									@:<td>
+									<input	type="checkbox"
+											name="selectedCourses"
+											value="@course.CourseID"
+											id="@course.CourseID"
+											@(Html.Raw(course.Assigned ? "checked=\"checked\"" : ""))
+											/>
+											<label for="@course.CourseID">
+												@course.CourseID @course.Title
+											</label>
+									@:</td>
+								}
+								@:</tr>
+							}
+					</table>
+				</div>
+			</div>
         </form>
     </div>
 </div>
