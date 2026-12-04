@@ -77,6 +77,9 @@ namespace ContosoUniversity.Controllers
 		// GET: Instructors/Create
 		public IActionResult Create()
 		{
+			Instructor instructor = new Instructor();
+			instructor.CourseAssignments = new List<CourseAssignment>();
+			PopulateAssignmendCourseData(instructor);
 			return View();
 		}
 
@@ -85,8 +88,23 @@ namespace ContosoUniversity.Controllers
 		// For more details, see http://go.microsoft.com/fwlink/?LinkId=317598.
 		[HttpPost]
 		[ValidateAntiForgeryToken]
-		public async Task<IActionResult> Create([Bind("ID,LastName,FirstName,HireDate")] Instructor instructor)
+		public async Task<IActionResult> Create([Bind("ID,LastName,FirstName,HireDate")] Instructor instructor, int selectedCourses)
 		{
+			if (selectedCourses != null)
+			{
+				instructor.CourseAssignments = new List<CourseAssignment>();
+				foreach (string course in selectedCourses)
+				{
+					CourseAssignment courseAssignment = 
+					new CourseAssignment 
+					{ 
+						InstructorID = instructor.ID, 
+						CourseID = Convert.ToInt32(course)
+					};
+					instructor.CourseAssignments.Add(courseAssignment);
+				}
+
+			}
 			if (ModelState.IsValid)
 			{
 				_context.Add(instructor);
