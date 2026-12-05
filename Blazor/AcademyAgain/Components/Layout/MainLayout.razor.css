@@ -1,130 +1,178 @@
 /* ===== Каркас страницы ===== */
 .page {
-    position: relative; /* нужен как опорная точка для дочерних элементов */
-    display: flex;      /* строим макет через флекс */
-    flex-direction: column; /* на узких экранах — всё в столбик: шапка, затем меню и контент */
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
 }
 
 main {
-    flex: 1; /* контент занимает всю оставшуюся высоту */
+    flex: 1;
     /* У флекс-элемента по умолчанию min-width: auto, то есть он не сжимается
        уже своего содержимого. Широкая таблица расчётного листа распирала main,
        горизонтальная прокрутка уезжала на страницу, и вместе с ней уезжало
        боковое меню — оно закреплено только по вертикали. min-width: 0
        разрешает сжиматься, и лишнее уходит в прокрутку самой таблицы. */
     min-width: 0;
+    display: flex;
+    flex-direction: column;
 }
 
 /* ===== Сайдбар (меню) ===== */
 .sidebar {
-    background: var(--app-sidebar-bg); /* градиент темы из переменной (тёмный/светлый) */
+    background: var(--app-surface);
+    border-right: 1px solid var(--app-border);
 }
 
 /* ===== Верхняя строка ===== */
 .top-row {
-    background-color: var(--app-sidebar-top); /* сплошной фон шапки */
-    border-bottom: 1px solid var(--app-border);  /* тонкая линия-разделитель снизу */
-    justify-content: flex-start;       /* содержимое прижато к левому краю */
-    height: 3.5rem;                    /* фиксированная высота шапки */
-    display: flex;                     /* раскладываем элементы в строку */
-    align-items: center;               /* и центрируем по вертикали */
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    justify-content: flex-start;
+    min-width: 0;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    height: 56px;
+    min-height: 56px;
+    padding: 0 24px;
+    background: var(--app-nav-top-row);
+    border-bottom: 1px solid var(--app-border);
+    -webkit-backdrop-filter: blur(12px) saturate(140%);
+    backdrop-filter: blur(12px) saturate(140%);
 }
 
 .app-title {
-    font-weight: 600;  /* название приложения полужирным */
-    color: var(--app-accent-warn);    /* и в фирменном жёлтом цвете */
+    font-size: 0.9rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--app-text);
+    white-space: nowrap;
 }
 
-/* Распорка: прижимает «Тема» и «Выйти» к правому краю шапки */
+/* Распорка: прижимает действия к правому краю шапки */
 .top-row-spacer {
     margin-left: auto;
 }
 
-    /* Ссылки в верхней строке не переносятся */
-    .top-row ::deep a, .top-row ::deep .btn-link {
-        white-space: nowrap;
-        margin-left: 1.5rem;      /* отступ между ссылками */
-        text-decoration: none;    /* без подчёркивания */
-    }
+/* Поиск занимает свободное место и может сжиматься на узких экранах */
+.top-row ::deep .global-search {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 360px;
+    margin-left: 0.75rem;
+}
 
-    .top-row ::deep a:hover, .top-row ::deep .btn-link:hover {
-        text-decoration: underline; /* подчёркивание появляется только при наведении */
-    }
+.top-row ::deep .global-search-wrap {
+    flex: 1 1 auto;
+    min-width: 0;
+}
 
-    /* Первая ссылка (обычно бренд) сжимается и обрезается многоточием */
-    .top-row ::deep a:first-child {
-        overflow: hidden;          /* скрываем вылезающее содержимое */
-        text-overflow: ellipsis;   /* и показываем «...» */
-    }
+.top-row ::deep .global-search-input {
+    width: 100%;
+    min-width: 0;
+}
+
+/* Ссылки и кнопки в шапке не переносятся */
+.top-row ::deep a,
+.top-row ::deep .btn-link {
+    white-space: nowrap;
+    text-decoration: none;
+}
+
+.top-row ::deep a:hover,
+.top-row ::deep .btn-link:hover {
+    text-decoration: none;
+}
+
+.top-row ::deep a:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ===== Контент ===== */
+article.content {
+    flex: 1;
+    width: 100%;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 40px 32px 64px;
+}
 
 /* ===== Узкие экраны (телефоны) ===== */
+@media (max-width: 900px) {
+    .app-title {
+        display: none;
+    }
+}
+
 @media (max-width: 640.98px) {
-    /* В шапке ссылки разъезжаются по сторонам */
     .top-row {
         justify-content: space-between;
+        padding: 0 16px;
     }
 
-    .top-row ::deep a, .top-row ::deep .btn-link {
-        margin-left: 0; /* убираем зазоры между ссылками */
+    .top-row ::deep a,
+    .top-row ::deep .btn-link {
+        margin-left: 0;
     }
 
     .top-row-spacer {
-        display: none; /* на узких экранах работает space-between */
+        display: none;
+    }
+
+    article.content {
+        padding: 24px 16px 48px;
     }
 }
 
 /* ===== Широкие экраны (от 641px): сайдбар слева, контент справа ===== */
 @media (min-width: 641px) {
     .page {
-        flex-direction: row; /* макет «в строку»: слева меню, справа контент */
+        flex-direction: row;
     }
 
     .sidebar {
-        width: 250px;        /* фиксированная ширина меню */
-        height: 100vh;       /* на всю высоту окна */
-        position: sticky;    /* меню «прилипает» при прокрутке */
+        width: 260px;
+        flex: 0 0 260px;
+        height: 100vh;
+        position: sticky;
         top: 0;
+        z-index: 30;
     }
 
-    .top-row {
-        position: sticky; /* шапка тоже закрепляется сверху при прокрутке */
-        top: 0;
-        z-index: 1;       /* и перекрывает контент */
-    }
-
-    /* Для авторизованного состояния первая ссылка растягивается справа */
     .top-row.auth ::deep a:first-child {
         flex: 1;
         text-align: right;
         width: 0;
     }
+}
 
-    /* Отступы контента от краёв окна (важнее настроек Bootstrap) */
-    .top-row, article {
-        padding-left: 2rem !important;
-        padding-right: 1.5rem !important;
+@media (min-width: 1200px) {
+    article.content {
+        padding: 48px 48px 80px;
     }
 }
 
 /* ===== Плашка ошибки Blazor (сервисный слой) ===== */
 #blazor-error-ui {
-    color-scheme: light only; /* плашка всегда светлая, даже в тёмной теме */
+    color-scheme: light only;
     background: lightyellow;
-    bottom: 0;                /* прижимаем к низу окна */
-    box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.2); /* тень вверх */
+    bottom: 0;
+    box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.2);
     box-sizing: border-box;
-    display: none;            /* скрыта, пока приложение работает нормально */
-    left: 0;                  /* растянута по всей ширине */
+    display: none;
+    left: 0;
     padding: 0.6rem 1.25rem 0.7rem 1.25rem;
-    position: fixed;          /* фиксированная поверх страницы */
+    position: fixed;
     width: 100%;
-    z-index: 1000;            /* поверх всего */
+    z-index: 1000;
 }
 
-    /* Кнопка «скрыть» внутри плашки */
-    #blazor-error-ui .dismiss {
-        cursor: pointer;    /* рука на крестике */
-        position: absolute; /* в углу плашки */
-        right: 0.75rem;
-        top: 0.5rem;
-    }
+#blazor-error-ui .dismiss {
+    cursor: pointer;
+    position: absolute;
+    right: 0.75rem;
+    top: 0.5rem;
+}

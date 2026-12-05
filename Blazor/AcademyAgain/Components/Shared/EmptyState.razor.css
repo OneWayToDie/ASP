@@ -14,7 +14,7 @@
 .empty-state-icon {
     width: 2rem;
     height: 2rem;
-    color: var(--app-accent-warn);
+    color: var(--app-text-secondary);
     flex: none;
     opacity: 0.85;
 }

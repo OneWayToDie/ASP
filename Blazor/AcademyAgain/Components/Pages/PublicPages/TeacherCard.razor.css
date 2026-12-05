@@ -1,25 +1,29 @@
 .tcard
 {
-    max-width: 860px;
+    max-width: 920px;
     margin: 1.5rem auto;
     background: var(--app-surface);
-    border: 1px solid var(--app-border);
-    border-radius: 16px;
+    border: 1px solid var(--border-subtle, var(--app-border));
+    border-radius: var(--radius-lg);
     overflow: hidden;
+    box-shadow: var(--shadow-1);
 }
 
 .tcard-banner
 {
     height: 120px;
-    background: linear-gradient(135deg, #0a1f4a, #114e9b 55%, #66a3ff);
+    background:
+        linear-gradient(180deg, var(--app-surface-2) 0%, var(--app-surface) 100%);
+    border-bottom: 1px solid var(--app-border);
 }
 
 .tcard-head
 {
     display: flex;
-    gap: 1.25rem;
-    align-items: center;
-    padding: 1.5rem;
+    gap: 1.5rem;
+    align-items: flex-start;
+    padding: 0 1.75rem 1.5rem;
+    margin-top: -44px;
 }
 
 .tcard-avatar
@@ -27,12 +31,13 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 128px;
-    height: 128px;
-    flex: 0 0 128px;
+    width: 132px;
+    height: 132px;
+    flex: 0 0 132px;
     border-radius: 50%;
-    background: var(--app-surface-2);
-    border: 3px solid var(--app-accent);
+    background: linear-gradient(180deg, var(--app-surface-2), var(--app-surface));
+    border: 4px solid var(--app-surface);
+    box-shadow: 0 0 0 1px var(--app-border);
     overflow: hidden;
 }
 
@@ -45,10 +50,10 @@
 
 .tcard-initials
 {
-    font-size: 2.4rem;
+    font-size: 2.2rem;
     font-weight: 700;
-    color: var(--app-accent);
-    letter-spacing: 0.05em;
+    color: var(--app-text-secondary);
+    letter-spacing: 0.04em;
 }
 
 .tcard-head-info
@@ -56,27 +61,30 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 0.35rem;
+    gap: 0.5rem;
     min-width: 0;
+    padding-top: 3.4rem;
 }
 
 .tcard-head-info h1
 {
     margin: 0;
-    font-size: 1.7rem;
+    font-size: clamp(1.6rem, 2.2vw, 2.1rem);
+    line-height: 1.2;
 }
 
 .tcard-rating
 {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    font-size: 0.9rem;
+    gap: 0.45rem;
+    font-size: 0.92rem;
+    flex-wrap: wrap;
 }
 
 .tcard-stars
 {
-    color: var(--app-accent-warn);
+    color: var(--app-text-secondary);
     letter-spacing: 0.05em;
 }
 
@@ -89,37 +97,39 @@
 .tcard-rating-empty
 {
     color: var(--app-text-secondary);
-    font-size: 0.8rem;
+    font-size: 0.84rem;
 }
 
 .tcard-sub
 {
     margin: 0;
     color: var(--app-text-secondary);
+    font-size: 0.96rem;
 }
 
 .tcard-subjects
 {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 0.5rem;
+    gap: 0.75rem;
 }
 
 .tcard-subject
 {
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
-    padding: 0.55rem 0.8rem;
+    gap: 0.25rem;
+    padding: 0.8rem 0.9rem;
     background: var(--app-surface-2);
     border: 1px solid var(--app-border);
-    border-radius: 10px;
+    border-radius: var(--radius-sm);
 }
 
 .tcard-subject-name
 {
     color: var(--app-text);
     font-weight: 600;
+    line-height: 1.4;
 }
 
 .tcard-subject-lessons
@@ -132,16 +142,16 @@
 {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.4rem;
+    gap: 0.5rem;
 }
 
 .tcard-chip
 {
-    padding: 0.25rem 0.7rem;
+    padding: 0.38rem 0.8rem;
     background: var(--app-surface-2);
     border: 1px solid var(--app-border);
-    border-radius: 999px;
-    font-size: 0.82rem;
+    border-radius: var(--radius-pill);
+    font-size: 0.84rem;
     color: var(--app-text-soft);
 }
 
@@ -149,29 +159,31 @@
 {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: 0.6rem;
 }
 
 .tcard-pill
 {
     display: inline-flex;
     align-items: center;
-    padding: 0.35rem 0.75rem;
-    border-radius: 999px;
+    padding: 0.38rem 0.75rem;
+    border-radius: var(--radius-sm);
     background: var(--app-surface-2);
     border: 1px solid var(--app-border);
-    color: var(--app-accent);
-    font-size: 0.85rem;
+    color: var(--app-text-soft);
+    font-size: 0.82rem;
+    font-weight: 500;
 }
 
 .tcard-contacts
 {
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
+    gap: 0.45rem;
     margin: 0;
     padding-left: 1.1rem;
     color: var(--app-text-secondary);
+    line-height: 1.65;
 }
 
 .rev-table
@@ -188,15 +200,15 @@
 {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
-    padding: 0.35rem 0;
+    gap: 0.5rem;
+    padding: 0.5rem 0;
 }
 
 .rev-head
 {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
+    gap: 0.65rem;
     flex-wrap: wrap;
 }
 
@@ -208,7 +220,7 @@
 
 .rev-stars
 {
-    color: var(--app-accent-warn);
+    color: var(--app-text-secondary);
     letter-spacing: 0.05em;
     font-size: 0.9rem;
 }
@@ -216,13 +228,14 @@
 .rev-date
 {
     color: var(--app-text-secondary);
-    font-size: 0.8rem;
+    font-size: 0.82rem;
 }
 
 .rev-text
 {
     color: var(--app-text);
     white-space: pre-line;
+    line-height: 1.7;
 }
 
 .rev-delete
@@ -234,11 +247,11 @@
 {
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
-    padding: 0.9rem;
+    gap: 0.45rem;
+    padding: 1.1rem;
     background: var(--app-surface-2);
     border: 1px solid var(--app-border);
-    border-radius: 12px;
+    border-radius: var(--radius-md);
 }
 
 .rev-form-label
@@ -258,19 +271,43 @@
     background: none;
     border: none;
     padding: 0;
-    font-size: 1.7rem;
+    font-size: 1.8rem;
     line-height: 1;
     color: var(--app-text-secondary);
     cursor: pointer;
-    transition: transform 0.1s ease;
+    transition: transform 0.1s ease, color 0.1s ease;
 }
 
 .rev-star:hover
 {
-    transform: scale(1.15);
+    transform: scale(1.12);
 }
 
 .rev-star.active
 {
-    color: var(--app-accent-warn);
+    color: var(--app-text);
+}
+
+@media (max-width: 720px)
+{
+    .tcard-head
+    {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.75rem;
+        margin-top: -36px;
+        padding: 0 1.1rem 1.25rem;
+    }
+
+    .tcard-avatar
+    {
+        width: 104px;
+        height: 104px;
+        flex-basis: 104px;
+    }
+
+    .tcard-head-info
+    {
+        padding-top: 0;
+    }
 }

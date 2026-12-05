@@ -13,34 +13,14 @@
     height: 120px;
 }
 
-.vis-banner-admin
-{
-    background: linear-gradient(135deg, #3b0d63, #a5123a 55%, #e0553e);
-}
-
-.vis-banner-moderator
-{
-    background: linear-gradient(135deg, #04343f, #086a83 55%, #0a58ca);
-}
-
-.vis-banner-teacher
-{
-    background: linear-gradient(135deg, #0a1f4a, #114e9b 55%, #66a3ff);
-}
-
-.vis-banner-student
-{
-    background: linear-gradient(135deg, #052e21, #126b45 55%, #38c172);
-}
-
-.vis-banner-candidate
-{
-    background: linear-gradient(135deg, #3a2e04, #92500a 55%, #ffca7a);
-}
-
+.vis-banner-admin,
+.vis-banner-moderator,
+.vis-banner-teacher,
+.vis-banner-student,
+.vis-banner-candidate,
 .vis-banner-default
 {
-    background: linear-gradient(135deg, #1c2333, #37425c);
+    background: linear-gradient(135deg, var(--app-surface-3), var(--app-surface-2));
 }
 
 .vis-head
@@ -62,7 +42,21 @@
 .vis-head.has-banner .vis-head-info h1,
 .vis-head.has-banner .vis-tagline
 {
-    color: #fff;
+    color: var(--app-text);
+}
+
+.vis-head .badge,
+.vis-head .text-bg-danger,
+.vis-head .text-bg-info,
+.vis-head .text-bg-primary,
+.vis-head .text-bg-success,
+.vis-head .text-bg-warning,
+.vis-head .text-bg-secondary
+{
+    background: var(--app-surface-2) !important;
+    color: var(--app-text-secondary) !important;
+    border: 1px solid var(--app-border);
+    font-weight: 500;
 }
 
 .vis-avatar
@@ -75,7 +69,7 @@
     flex: 0 0 128px;
     border-radius: 50%;
     background: var(--app-surface);
-    border: 3px solid var(--app-accent);
+    border: 2px solid var(--app-border-strong);
     overflow: hidden;
 }
 
@@ -94,41 +88,19 @@
     width: 100%;
     height: 100%;
     font-size: 2.4rem;
-    font-weight: 700;
-    color: #fff;
+    font-weight: 600;
+    color: var(--app-text-secondary);
     letter-spacing: 0.05em;
 }
 
-.vis-initials-admin
-{
-    background: var(--bs-danger);
-}
-
-.vis-initials-moderator
-{
-    background: var(--bs-info);
-    color: #000;
-}
-
-.vis-initials-teacher
-{
-    background: var(--bs-primary);
-}
-
-.vis-initials-student
-{
-    background: var(--bs-success);
-}
-
-.vis-initials-candidate
-{
-    background: var(--bs-warning);
-    color: #181a1f;
-}
-
+.vis-initials-admin,
+.vis-initials-moderator,
+.vis-initials-teacher,
+.vis-initials-student,
+.vis-initials-candidate,
 .vis-initials-default
 {
-    background: var(--bs-secondary);
+    background: var(--app-surface-2);
 }
 
 .vis-head-info
@@ -149,8 +121,8 @@
 .vis-tagline
 {
     margin: 0;
-    color: var(--app-accent);
-    font-style: italic;
+    color: var(--app-text-secondary);
+    font-style: normal;
 }
 
 .vis-achievements

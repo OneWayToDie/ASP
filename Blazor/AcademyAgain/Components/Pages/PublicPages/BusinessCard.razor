@@ -163,7 +163,7 @@ else if (loaded)
                                             {
                                                 <EditForm method="post" Model="reqModel" OnValidSubmit="AcceptAsync" FormName="reqAccept" Enhance class="d-inline">
                                                     <input type="hidden" name="Accept.id" value="@r.Id" />
-                                                    <button type="submit" class="btn btn-sm btn-success">Принять</button>
+                                                    <button type="submit" class="btn btn-sm btn-primary">Принять</button>
                                                 </EditForm>
                                                 <EditForm method="post" Model="reqModel" OnValidSubmit="RejectAsync" FormName="reqReject" Enhance class="d-inline">
                                                     <input type="hidden" name="Reject.id" value="@r.Id" />

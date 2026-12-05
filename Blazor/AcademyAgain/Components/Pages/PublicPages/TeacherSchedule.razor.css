@@ -83,7 +83,7 @@
     border: 1px solid var(--app-border);
     border-radius: 999px;
     font-size: 0.85rem;
-    color: var(--app-accent);
+    color: var(--app-text-secondary);
 }
 
 .tsched-note
@@ -162,4 +162,13 @@
     border: 1px solid rgba(25, 135, 84, 0.35);
     color: var(--bs-success);
     font-size: 0.72rem;
+}
+.tsched .badge,
+.tsched .text-bg-primary,
+.tsched .text-bg-secondary
+{
+    background: var(--app-surface-2) !important;
+    color: var(--app-text-secondary) !important;
+    border: 1px solid var(--app-border);
+    font-weight: 500;
 }

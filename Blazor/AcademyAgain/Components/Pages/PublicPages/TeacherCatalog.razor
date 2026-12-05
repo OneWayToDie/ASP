@@ -11,8 +11,8 @@
 <SeoHead PageKey="teachers" />
 
 <div class="page-header">
-    <h2>Преподаватели академии</h2>
-    <p class="text-secondary mb-0">@HeaderSubtitle</p>
+    <h1>Преподаватели академии</h1>
+    <p class="page-subtitle">@HeaderSubtitle</p>
 </div>
 
 @if (Teachers.Count == 0)
@@ -24,19 +24,22 @@ else
     <div class="portfolio-grid">
         @foreach (var t in Teachers)
         {
-            <a class="catalog-card" href="/teachers/card/@t.Id">
-                <div class="catalog-avatar">
+            var isExpanded = expanded.Contains(t.Id);
+            <article class="catalog-card">
+                <a class="catalog-avatar" href="/teachers/card/@t.Id" tabindex="-1" aria-hidden="true">
                     @if (Photo.DataSrc(t.Photo) is string photoSrc)
                     {
-                        <img src="@photoSrc" alt="@t.FullName" />
+                        <img src="@photoSrc" alt="" />
                     }
                     else
                     {
                         <span class="catalog-initials">@t.Initials</span>
                     }
-                </div>
+                </a>
 
-                <h3>@t.FullName</h3>
+                <h3>
+                    <a class="catalog-title-link" href="/teachers/card/@t.Id">@t.FullName</a>
+                </h3>
 
                 <div class="catalog-rating">
                     @if (t.ReviewCount == 0)
@@ -52,16 +55,21 @@ else
                     }
                 </div>
 
-                @if (t.Subjects.Count > 0)
+                @if (t.SubjectCount > 0)
                 {
                     <div class="catalog-subjects">
-                        @foreach (var subject in t.Subjects.Take(4))
+                        @foreach (var subject in (isExpanded ? t.Subjects : t.Subjects.Take(3)))
                         {
                             <span class="catalog-chip">@subject</span>
                         }
-                        @if (t.SubjectCount > 4)
+                        @if (t.SubjectCount > 3)
                         {
-                            <span class="catalog-chip catalog-chip-more">+@(t.SubjectCount - 4)</span>
+                            <button type="button"
+                                    class="catalog-chip catalog-chip-more"
+                                    @onclick="() => Toggle(t.Id)"
+                                    aria-expanded="@(isExpanded ? "true" : "false")">
+                                @(isExpanded ? "Свернуть" : $"+{t.SubjectCount - 3}")
+                            </button>
                         }
                     </div>
                 }
@@ -77,8 +85,11 @@ else
                     }
                 </div>
 
-                <span class="catalog-open">Подробнее →</span>
-            </a>
+                <a class="catalog-open" href="/teachers/card/@t.Id">
+                    Подробнее
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg>
+                </a>
+            </article>
         }
     </div>
 }
@@ -100,6 +111,16 @@ else
     }
 
     private List<TeacherCard> Teachers = new();
+
+    private readonly HashSet<int> expanded = new();
+
+    private void Toggle(int teacherId)
+    {
+        if (!expanded.Add(teacherId))
+        {
+            expanded.Remove(teacherId);
+        }
+    }
 
     private string HeaderSubtitle = "Выберите преподавателя, посмотрите его предметы и оставьте заявку на обучение.";
 

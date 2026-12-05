@@ -3,7 +3,7 @@
 @using AcademyAgain.Helpers
 @inject IDbContextFactory<AcademyAgainContext> DbFactory
 
-<section class="land-hero">
+<section class="land-hero marketing-surface">
     <div class="land-hero-inner">
         <span class="land-eyebrow">Академия — образование с личным подходом</span>
         <h1 class="land-hero-title">Учитесь у преподавателей, которые вас знают</h1>
@@ -21,16 +21,43 @@
 <section class="land-section">
     <div class="land-stats">
         <div class="land-stat">
-            <span class="land-stat-value">@TeacherCount</span>
-            <span class="land-stat-label">Преподавателей</span>
+            <div class="land-stat-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+                    <circle cx="9" cy="7" r="4"/>
+                    <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                </svg>
+            </div>
+            <div class="land-stat-body">
+                <span class="land-stat-value">@TeacherCount</span>
+                <span class="land-stat-label">Преподавателей</span>
+            </div>
         </div>
         <div class="land-stat">
-            <span class="land-stat-value">@DirectionCount</span>
-            <span class="land-stat-label">Направлений</span>
+            <div class="land-stat-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
+                </svg>
+            </div>
+            <div class="land-stat-body">
+                <span class="land-stat-value">@DirectionCount</span>
+                <span class="land-stat-label">Направлений</span>
+            </div>
         </div>
         <div class="land-stat">
-            <span class="land-stat-value">@GroupCount</span>
-            <span class="land-stat-label">Групп</span>
+            <div class="land-stat-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                    <circle cx="9" cy="7" r="4"/>
+                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                </svg>
+            </div>
+            <div class="land-stat-body">
+                <span class="land-stat-value">@GroupCount</span>
+                <span class="land-stat-label">Групп</span>
+            </div>
         </div>
     </div>
 </section>
@@ -80,12 +107,12 @@
                             }
                         </div>
                     }
-                    <span class="land-teacher-more">Визитка →</span>
+                    <span class="land-teacher-more">Подробнее</span>
                 </a>
             }
         </div>
         <p class="land-link-row">
-            <a class="land-link" href="teachers/catalog">Все преподаватели →</a>
+            <a class="land-link" href="teachers/catalog">Все преподаватели</a>
         </p>
     </section>
 }

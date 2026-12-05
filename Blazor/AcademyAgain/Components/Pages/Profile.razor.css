@@ -46,34 +46,14 @@
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
 }
 
-.profile-banner-admin
-{
-    background: linear-gradient(135deg, #3b0d63, #a5123a 55%, #e0553e);
-}
-
-.profile-banner-moderator
-{
-    background: linear-gradient(135deg, #04343f, #086a83 55%, #0a58ca);
-}
-
-.profile-banner-teacher
-{
-    background: linear-gradient(135deg, #0a1f4a, #114e9b 55%, #66a3ff);
-}
-
-.profile-banner-student
-{
-    background: linear-gradient(135deg, #052e21, #126b45 55%, #38c172);
-}
-
-.profile-banner-candidate
-{
-    background: linear-gradient(135deg, #3a2e04, #92500a 55%, #ffca7a);
-}
-
+.profile-banner-admin,
+.profile-banner-moderator,
+.profile-banner-teacher,
+.profile-banner-student,
+.profile-banner-candidate,
 .profile-banner-default
 {
-    background: linear-gradient(135deg, #1c2333, #37425c);
+    background: linear-gradient(135deg, var(--app-surface-3), var(--app-surface-2));
 }
 
 /* ===== Кольцо вокруг аватара (цвет по роли) ===== */
@@ -89,43 +69,23 @@
     background: var(--app-surface);
 }
 
-.profile-ring-admin
-{
-    border: 3px solid #dc3545;
-}
-
-.profile-ring-moderator
-{
-    border: 3px solid #0dcaf0;
-}
-
-.profile-ring-teacher
-{
-    border: 3px solid #0d6efd;
-}
-
-.profile-ring-student
-{
-    border: 3px solid #198754;
-}
-
-.profile-ring-candidate
-{
-    border: 3px solid #ffca7a;
-}
-
+.profile-ring-admin,
+.profile-ring-moderator,
+.profile-ring-teacher,
+.profile-ring-student,
+.profile-ring-candidate,
 .profile-ring-default
 {
-    border: 3px solid #6c757d;
+    border: 2px solid var(--app-border-strong);
 }
 
 /* ===== Девиз под именем ===== */
 .profile-head-tagline
 {
     margin: 0 0 0.4rem;
-    color: var(--app-accent);
+    color: var(--app-text-secondary);
     font-size: 1.05rem;
-    font-style: italic;
+    font-style: normal;
 }
 
 .profile-avatar-area
@@ -172,41 +132,19 @@
     align-items: center;
     justify-content: center;
     font-size: 2.6rem;
-    font-weight: 700;
-    color: #fff;
+    font-weight: 600;
+    color: var(--app-text-secondary);
     letter-spacing: 0.05em;
 }
 
-.profile-initials-admin
-{
-    background: var(--bs-danger);
-}
-
-.profile-initials-moderator
-{
-    background: var(--bs-info);
-    color: #000;
-}
-
-.profile-initials-teacher
-{
-    background: var(--bs-primary);
-}
-
-.profile-initials-student
-{
-    background: var(--bs-success);
-}
-
-.profile-initials-candidate
-{
-    background: var(--bs-warning);
-    color: #181a1f;
-}
-
+.profile-initials-admin,
+.profile-initials-moderator,
+.profile-initials-teacher,
+.profile-initials-student,
+.profile-initials-candidate,
 .profile-initials-default
 {
-    background: var(--bs-secondary);
+    background: var(--app-surface-2);
 }
 
 /* ===== Достижения ===== */
@@ -232,27 +170,27 @@
 
 .achievement-star
 {
-    color: #f0ad4e;
+    color: var(--app-text-secondary);
 }
 
 .achievement-gold
 {
-    border-color: #f0ad4e;
+    border-color: var(--app-border);
 }
 
 .achievement-silver
 {
-    border-color: #c0c0c0;
+    border-color: var(--app-border);
 }
 
 .achievement-success
 {
-    border-color: #198754;
+    border-color: var(--app-border);
 }
 
 .achievement-info
 {
-    border-color: #0dcaf0;
+    border-color: var(--app-border);
 }
 
 /* ===== Лучшие дисциплины ===== */
@@ -313,22 +251,22 @@
 
 .heatmap-cell.lvl1
 {
-    background: #1a5c3a;
+    background: color-mix(in srgb, var(--app-text) 18%, transparent);
 }
 
 .heatmap-cell.lvl2
 {
-    background: #0f8f4e;
+    background: color-mix(in srgb, var(--app-text) 34%, transparent);
 }
 
 .heatmap-cell.lvl3
 {
-    background: #2ab96b;
+    background: color-mix(in srgb, var(--app-text) 52%, transparent);
 }
 
 .heatmap-cell.lvl4
 {
-    background: #63e39a;
+    background: color-mix(in srgb, var(--app-text) 72%, transparent);
 }
 
 .heatmap-legend
@@ -354,30 +292,23 @@
     margin-bottom: 0.25rem;
 }
 
-/* ===== Шаг 4: визуальные украшения ===== */
-@keyframes profile-enter
-{
-    from { opacity: 0; transform: translateY(8px); }
-    to { opacity: 1; transform: translateY(0); }
-}
-
+/* ===== Спокойный профиль: без «полос» и подъёмов ===== */
 @keyframes profile-flash
 {
-    0% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--app-accent) 35%, transparent); }
-    100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--app-accent) 35%, transparent); }
+    0% { box-shadow: 0 0 0 6px var(--app-focus-ring); }
+    100% { box-shadow: 0 0 0 0 transparent; }
 }
 
 .profile-head
 {
     position: relative;
-    animation: profile-enter 0.4s ease both;
 }
 
 .profile-head.has-banner .profile-head-info h1,
 .profile-head.has-banner .profile-head-tagline,
 .profile-head.has-banner .profile-head-contacts
 {
-    color: #fff;
+    color: var(--app-text);
 }
 
 .profile-head.has-banner .profile-head-contacts
@@ -385,51 +316,46 @@
     opacity: 0.88;
 }
 
+.profile-head .badge,
+.profile-head .text-bg-danger,
+.profile-head .text-bg-info,
+.profile-head .text-bg-primary,
+.profile-head .text-bg-success,
+.profile-head .text-bg-warning,
+.profile-head .text-bg-secondary
+{
+    background: var(--app-surface-2) !important;
+    color: var(--app-text-secondary) !important;
+    border: 1px solid var(--app-border);
+    font-weight: 500;
+}
+
 .profile-section
 {
-    padding: 0.85rem 1rem;
-    border-left: 3px solid var(--app-accent);
-    border-radius: 12px;
+    padding: var(--space-5) var(--space-5);
+    background: var(--app-surface);
+    border: 1px solid var(--app-border);
+    border-radius: var(--radius-lg);
+    box-shadow: none;
     scroll-margin-top: 5rem;
-    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
-    animation: profile-enter 0.35s ease both;
 }
 
 .profile-section.password-box
 {
-    padding: 1.5rem 1.6rem;
+    padding: var(--space-5);
 }
 
 .profile-section.password-box .form-label
 {
-    font-size: 1rem;
-    margin-bottom: 0.4rem;
-}
-
-.profile-section:nth-child(2) { animation-delay: 0.05s; }
-.profile-section:nth-child(3) { animation-delay: 0.1s; }
-.profile-section:nth-child(4) { animation-delay: 0.15s; }
-.profile-section:nth-child(5) { animation-delay: 0.2s; }
-.profile-section:nth-child(6) { animation-delay: 0.25s; }
-.profile-section:nth-child(7) { animation-delay: 0.3s; }
-.profile-section:nth-child(8) { animation-delay: 0.35s; }
-.profile-section:nth-child(9) { animation-delay: 0.4s; }
-.profile-section:nth-child(10) { animation-delay: 0.45s; }
-.profile-section:nth-child(11) { animation-delay: 0.5s; }
-.profile-section:nth-child(12) { animation-delay: 0.55s; }
-
-.profile-section:hover
-{
-    transform: translateY(-2px);
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
-    border-left-color: var(--app-accent-bright, var(--app-accent));
+    font-size: 0.86rem;
+    margin-bottom: 6px;
 }
 
 .profile-section:target
 {
     outline: 2px solid var(--app-accent);
     outline-offset: 3px;
-    animation: profile-enter 0.35s ease, profile-flash 1.2s ease;
+    animation: profile-flash 1.2s ease;
 }
 
 .profile-section.profile-flash-active
@@ -441,56 +367,59 @@
 
 .profile-section h3
 {
-    padding-bottom: 0.45rem;
+    padding-bottom: 12px;
+    margin-bottom: var(--space-4);
     border-bottom: 1px solid var(--app-border);
-    background: linear-gradient(90deg, var(--app-accent), transparent) left bottom / 40% 2px no-repeat;
+    font-size: 0.98rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+/* Вложенные формы «Безопасности» */
+.security-grid
+{
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: var(--space-5);
+}
+
+.security-pane
+{
+    padding: var(--space-4);
+    background: var(--app-surface-2);
+    border: 1px solid var(--app-border);
+    border-radius: var(--radius-md);
+}
+
+.security-pane h4
+{
+    margin: 0 0 var(--space-3);
+    font-size: 0.86rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--app-text-secondary);
 }
 
 .stat-card
 {
-    animation: profile-enter 0.35s ease both;
+    animation: none;
 }
-
-.stat-card:nth-child(2) { animation-delay: 0.05s; }
-.stat-card:nth-child(3) { animation-delay: 0.1s; }
-.stat-card:nth-child(4) { animation-delay: 0.15s; }
-.stat-card:nth-child(5) { animation-delay: 0.2s; }
-.stat-card:nth-child(6) { animation-delay: 0.25s; }
-.stat-card:nth-child(7) { animation-delay: 0.3s; }
-.stat-card:nth-child(8) { animation-delay: 0.35s; }
 
 .profile-fact
 {
-    animation: profile-enter 0.35s ease both;
-    transition: transform 0.15s ease;
+    animation: none;
+    transition: border-color 0.15s ease;
 }
 
 .profile-fact:hover
 {
-    transform: translateY(-1px);
+    transform: none;
 }
-
-.profile-fact:nth-child(2) { animation-delay: 0.04s; }
-.profile-fact:nth-child(3) { animation-delay: 0.08s; }
-.profile-fact:nth-child(4) { animation-delay: 0.12s; }
-.profile-fact:nth-child(5) { animation-delay: 0.16s; }
-.profile-fact:nth-child(6) { animation-delay: 0.2s; }
-.profile-fact:nth-child(7) { animation-delay: 0.24s; }
-.profile-fact:nth-child(8) { animation-delay: 0.28s; }
-.profile-fact:nth-child(9) { animation-delay: 0.32s; }
 
 .achievement-pill
 {
-    animation: profile-enter 0.3s ease both;
+    animation: none;
 }
-
-.achievement-pill:nth-child(2) { animation-delay: 0.04s; }
-.achievement-pill:nth-child(3) { animation-delay: 0.08s; }
-.achievement-pill:nth-child(4) { animation-delay: 0.12s; }
-.achievement-pill:nth-child(5) { animation-delay: 0.16s; }
-.achievement-pill:nth-child(6) { animation-delay: 0.2s; }
-.achievement-pill:nth-child(7) { animation-delay: 0.24s; }
-.achievement-pill:nth-child(8) { animation-delay: 0.28s; }
 
 /* ===== Навигация-маршрутизатор по разделам (якоря) ===== */
 .profile-anchorbar
@@ -508,19 +437,20 @@
     font-family: inherit;
     line-height: inherit;
     cursor: pointer;
-    padding: 0.25rem 0.6rem;
-    background: var(--app-surface-2);
+    padding: 5px 10px;
+    background: transparent;
     border: 1px solid var(--app-border);
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     font-size: 0.8rem;
     color: var(--app-text-secondary);
     text-decoration: none;
-    transition: color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+    transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .profile-chip:hover
 {
-    color: var(--app-accent);
-    border-color: var(--app-accent);
-    transform: translateY(-1px);
+    color: var(--app-text);
+    border-color: var(--app-border-strong);
+    background: var(--app-nav-hover-bg);
+    transform: none;
 }

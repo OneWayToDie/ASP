@@ -260,7 +260,7 @@ else
                 {
                     <button type="button" class="profile-chip" @onclick="@(() => ScrollToSection(Sec.Links))">Ссылки</button>
                 }
-                <button type="button" class="profile-chip" @onclick="@(() => ScrollToSection(Sec.Password))">Пароль</button>
+                <button type="button" class="profile-chip" @onclick="@(() => ScrollToSection(Sec.Security))">Безопасность</button>
             </div>
 
             <div class="profile-sections">
@@ -771,50 +771,55 @@ else
                     </div>
                 }
 
-<div class="profile-section password-box" id="p-login">
-                    <h3>Смена логина</h3>
-                    @if (LoginError is not null)
-                    {
-                        <div class="alert alert-danger py-2">@LoginError</div>
-                    }
-                    @if (LoginOk is not null)
-                    {
-                        <div class="alert alert-success py-2">@LoginOk</div>
-                    }
-                    <div class="mb-3">
-                        <label class="form-label">Текущий пароль</label>
-                        <input type="password" class="form-control form-control-lg" @bind="LoginCurPassword" autocomplete="current-password" />
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Новый логин</label>
-                        <input class="form-control form-control-lg" @bind="NewLogin" autocomplete="username" />
-                    </div>
-                    <button type="button" class="btn btn-primary mt-1" @onclick="ChangeLoginAsync">Сменить логин</button>
-                </div>
+<div class="profile-section security-box" id="p-security">
+                    <h3>Безопасность</h3>
+                    <div class="security-grid">
+                        <div class="security-pane">
+                            <h4>Логин</h4>
+                            @if (LoginError is not null)
+                            {
+                                <div class="alert alert-danger py-2">@LoginError</div>
+                            }
+                            @if (LoginOk is not null)
+                            {
+                                <div class="alert alert-success py-2">@LoginOk</div>
+                            }
+                            <div class="mb-3">
+                                <label class="form-label">Текущий пароль</label>
+                                <input type="password" class="form-control" @bind="LoginCurPassword" autocomplete="current-password" />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Новый логин</label>
+                                <input class="form-control" @bind="NewLogin" autocomplete="username" />
+                            </div>
+                            <button type="button" class="btn btn-primary" @onclick="ChangeLoginAsync">Сменить логин</button>
+                        </div>
 
-<div class="profile-section password-box" id="p-password">
-                    <h3>Смена пароля</h3>
-                    @if (PasswordError is not null)
-                    {
-                        <div class="alert alert-danger py-2">@PasswordError</div>
-                    }
-                    @if (PasswordOk is not null)
-                    {
-                        <div class="alert alert-success py-2">@PasswordOk</div>
-                    }
-                    <div class="mb-3">
-                        <label class="form-label">Текущий пароль</label>
-                        <input type="password" class="form-control form-control-lg" @bind="CurPassword" autocomplete="current-password" />
+                        <div class="security-pane">
+                            <h4>Пароль</h4>
+                            @if (PasswordError is not null)
+                            {
+                                <div class="alert alert-danger py-2">@PasswordError</div>
+                            }
+                            @if (PasswordOk is not null)
+                            {
+                                <div class="alert alert-success py-2">@PasswordOk</div>
+                            }
+                            <div class="mb-3">
+                                <label class="form-label">Текущий пароль</label>
+                                <input type="password" class="form-control" @bind="CurPassword" autocomplete="current-password" />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Новый пароль</label>
+                                <input type="password" class="form-control" @bind="NewPassword" autocomplete="new-password" />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Повторите новый</label>
+                                <input type="password" class="form-control" @bind="ConfirmPassword" autocomplete="new-password" />
+                            </div>
+                            <button type="button" class="btn btn-primary" @onclick="ChangePasswordAsync">Сменить пароль</button>
+                        </div>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label">Новый пароль</label>
-                        <input type="password" class="form-control form-control-lg" @bind="NewPassword" autocomplete="new-password" />
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Повторите новый</label>
-                        <input type="password" class="form-control form-control-lg" @bind="ConfirmPassword" autocomplete="new-password" />
-                    </div>
-                    <button type="button" class="btn btn-primary mt-1" @onclick="ChangePasswordAsync">Сменить пароль</button>
                 </div>
             </div>
 
@@ -837,7 +842,7 @@ else
         public const string Disc = "p-disc";
         public const string Less = "p-less";
         public const string Links = "p-links";
-        public const string Password = "p-password";
+        public const string Security = "p-security";
     }
 
     private static string StatusText(int status) => status switch

@@ -8,20 +8,21 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 2.25rem;
-    height: 2.25rem;
+    width: 2rem;
+    height: 2rem;
     padding: 0;
-    margin-left: 0.75rem;
-    border: 1px solid var(--app-border-strong);
-    border-radius: 8px;
-    background: var(--app-surface-2);
-    color: var(--app-accent-warn);
+    margin-left: 0;
+    border: 1px solid var(--app-border);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--app-text-secondary);
     cursor: pointer;
     transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
 }
 
 .theme-toggle:hover {
-    border-color: var(--app-accent);
+    border-color: var(--app-border-strong);
+    background: var(--app-nav-hover-bg);
     color: var(--app-text);
 }
 

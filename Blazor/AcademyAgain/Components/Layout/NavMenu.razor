@@ -1,4 +1,4 @@
-@using System.Security.Claims
+﻿@using System.Security.Claims
 @using Microsoft.AspNetCore.Components.Authorization
 @inject AuthenticationStateProvider Auth
 <div class="top-row ps-3 navbar navbar-dark">
@@ -14,7 +14,7 @@
 
 <div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
     <nav class="nav flex-column">
-        <div class="nav-item px-3">
+        <div class="nav-item">
             <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
                 <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7.5 8 2.5l6 5V14a1 1 0 0 1-1 1H9v-4H7v4H3a1 1 0 0 1-1-1Z"/></svg>
                 <span class="nav-label">Главная</span>
@@ -23,7 +23,7 @@
 
         @if (HasCabinet)
         {
-            <div class="nav-item px-3">
+            <div class="nav-item">
                 <NavLink class="nav-link" href="@CabinetLink">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 1.5 5 8 8l6.5-3Z"/><path d="M3.5 6.8V11c0 .8 2 1.8 4.5 1.8s4.5-1 4.5-1.8V6.8"/></svg>
                     <span class="nav-label">Мой кабинет</span>
@@ -33,7 +33,7 @@
 
         @if (IsStudent)
         {
-            <div class="nav-item px-3">
+            <div class="nav-item">
                 <NavLink class="nav-link" href="student/card">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="1.5"/><circle cx="5.5" cy="7.5" r="1.5"/><path d="M3 11.5c.3-1.5 1.4-2.3 2.5-2.3s2.2.8 2.5 2.3M10 6.5h3M10 9h3"/></svg>
                     <span class="nav-label">Моя карточка</span>
@@ -43,14 +43,14 @@
 
         @if (!IsAccountant)
         {
-            <div class="nav-item px-3">
+            <div class="nav-item">
                 <NavLink class="nav-link" href="teachers/catalog">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="4.5" r="2"/><path d="M3 13.5c.35-2.5 2.2-3.8 4-3.8s3.65 1.3 4 3.8"/><rect x="11.5" y="10" width="3" height="3.5" rx=".5"/><path d="M13 11.3v1"/></svg>
                     <span class="nav-label">Преподаватели</span>
                 </NavLink>
             </div>
 
-            <div class="nav-item px-3">
+            <div class="nav-item">
                 <NavLink class="nav-link" href="news">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M4.5 5.5h7M4.5 8h7M4.5 10.5h4"/></svg>
                     <span class="nav-label">Новости</span>
@@ -60,35 +60,35 @@
 
         @if (!IsAuthenticated || IsExternalUser)
         {
-            <div class="nav-item px-3">
+            <div class="nav-item">
                 <NavLink class="nav-link" href="about">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.5v4M8 5.2v.1"/></svg>
                     <span class="nav-label">О академии</span>
                 </NavLink>
             </div>
 
-            <div class="nav-item px-3">
+            <div class="nav-item">
                 <NavLink class="nav-link" href="applicants">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 1.5 5 8 8l6.5-3Z"/><path d="M3.5 6.8V11c0 .8 2 1.8 4.5 1.8s4.5-1 4.5-1.8V6.8"/></svg>
                     <span class="nav-label">Абитуриентам</span>
                 </NavLink>
             </div>
 
-            <div class="nav-item px-3">
+            <div class="nav-item">
                 <NavLink class="nav-link" href="admission">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="2" width="10" height="12" rx="1.5"/><path d="M6 5.5h4M6 8h4M6 10.5h2.5"/></svg>
                     <span class="nav-label">Поступление</span>
                 </NavLink>
             </div>
 
-            <div class="nav-item px-3">
+            <div class="nav-item">
                 <NavLink class="nav-link" href="vacancies">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M6 3.5v1a2 2 0 0 0 4 0v-1M5.5 6.5h.01M10.5 6.5h.01"/></svg>
                     <span class="nav-label">Вакансии</span>
                 </NavLink>
             </div>
 
-            <div class="nav-item px-3">
+            <div class="nav-item">
                 <NavLink class="nav-link" href="contacts">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="m3 5 5 3.5L13 5"/></svg>
                     <span class="nav-label">Контакты</span>
@@ -98,7 +98,7 @@
 
         @if (IsTeaching || IsStudent)
         {
-            <div class="nav-group px-3">
+            <div class="nav-group">
                 <input type="checkbox" class="group-toggle" id="grp-study" />
             <label class="nav-group-btn" for="grp-study">
                 <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 1.5 5 8 8l6.5-3Z"/><path d="M3.5 6.8V11c0 .8 2 1.8 4.5 1.8s4.5-1 4.5-1.8V6.8"/></svg>
@@ -158,7 +158,7 @@
 
         @if (IsManageData)
         {
-            <div class="nav-group px-3">
+            <div class="nav-group">
                 <input type="checkbox" class="group-toggle" id="grp-ref" />
             <label class="nav-group-btn" for="grp-ref">
                 <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.5h10a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Z"/><path d="M4.5 5.5h7M4.5 8h7M4.5 10.5h4"/></svg>
@@ -191,21 +191,21 @@
         }
 
         <AuthorizeView Roles="admin,accountant,employer">
-            <div class="nav-group-title px-3">Финансы</div>
-            <div class="nav-item px-3">
+            <div class="nav-group-title">Финансы</div>
+            <div class="nav-item">
                 <NavLink class="nav-link" href="admin/payroll">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="4.5" width="13" height="7" rx="1"/><circle cx="8" cy="8" r="2"/><path d="M4 6.5v3M12 6.5v3"/></svg>
                     <span class="nav-label">Расчёт зарплаты</span>
                 </NavLink>
             </div>
-            <div class="nav-item px-3">
+            <div class="nav-item">
                 <NavLink class="nav-link" href="admin/student-payments">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M1.5 6.5h13M4 10h4"/></svg>
                     <span class="nav-label">Оплата обучения</span>
                 </NavLink>
             </div>
             <AuthorizeView Roles="admin,accountant" Context="bankAccess">
-                <div class="nav-item px-3">
+                <div class="nav-item">
                     <NavLink class="nav-link" href="admin/payroll/bank">
                         <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="5.5" width="13" height="7" rx="1"/><path d="M1.5 8h13"/><path d="M4.5 5.5v2M6.5 5.5v2"/></svg>
                         <span class="nav-label">Банк: выплата зарплаты</span>
@@ -215,26 +215,26 @@
         </AuthorizeView>
 
         <AuthorizeView Roles="admin,employer">
-            <div class="nav-group-title px-3">Работодателю</div>
-            <div class="nav-item px-3">
+            <div class="nav-group-title">Работодателю</div>
+            <div class="nav-item">
                 <NavLink class="nav-link" href="employer">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M2.5 6.5h11M6 2.5v11"/></svg>
                     <span class="nav-label">Панель работодателя</span>
                 </NavLink>
             </div>
-            <div class="nav-item px-3">
+            <div class="nav-item">
                 <NavLink class="nav-link" href="employer/substitutions">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 7.5a4.5 4.5 0 1 0-.9 3.1L14 12.5"/><path d="M12 9.5l.5-2-2 .5"/></svg>
                     <span class="nav-label">Замены преподавателей</span>
                 </NavLink>
             </div>
-            <div class="nav-item px-3">
+            <div class="nav-item">
                 <NavLink class="nav-link" href="admin/candidates">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M5.5 6h5M5.5 8.5h3M5.5 11h2"/></svg>
                     <span class="nav-label">Заявки</span>
                 </NavLink>
             </div>
-            <div class="nav-item px-3">
+            <div class="nav-item">
                 <NavLink class="nav-link" href="admin/vacancies">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M6 3.5v1a2 2 0 0 0 4 0v-1M5.5 6.5h.01M10.5 6.5h.01"/></svg>
                     <span class="nav-label">Вакансии</span>
@@ -243,26 +243,26 @@
         </AuthorizeView>
 
         <AuthorizeView Roles="admin,marketing">
-            <div class="nav-group-title px-3">Маркетологу</div>
-            <div class="nav-item px-3">
+            <div class="nav-group-title">Маркетологу</div>
+            <div class="nav-item">
                 <NavLink class="nav-link" href="marketing">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14V8M8 14V4M13 14v-4"/><path d="M2 14h12"/></svg>
                     <span class="nav-label">Кабинет маркетолога</span>
                 </NavLink>
             </div>
-            <div class="nav-item px-3">
+            <div class="nav-item">
                 <NavLink class="nav-link" href="marketing/campaigns/edit">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14V8M8 14V4M13 14v-4"/><path d="M2 14h12"/></svg>
                     <span class="nav-label">Рекламные кампании</span>
                 </NavLink>
             </div>
-            <div class="nav-item px-3">
+            <div class="nav-item">
                 <NavLink class="nav-link" href="marketing/seo">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
                     <span class="nav-label">SEO и мета-теги</span>
                 </NavLink>
             </div>
-            <div class="nav-item px-3">
+            <div class="nav-item">
                 <NavLink class="nav-link" href="admin/news">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M4.5 5.5h7M4.5 8h7M4.5 10.5h4"/></svg>
                     <span class="nav-label">Новости</span>
@@ -271,8 +271,8 @@
         </AuthorizeView>
 
         <AuthorizeView Roles="admin,tutor">
-            <div class="nav-group-title px-3">Куратору</div>
-            <div class="nav-item px-3">
+            <div class="nav-group-title">Куратору</div>
+            <div class="nav-item">
                 <NavLink class="nav-link" href="tutor">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="4.5" r="2"/><path d="M3 13.5c.35-2.5 2.2-3.8 4-3.8s3.65 1.3 4 3.8"/><rect x="11.5" y="10" width="3" height="3.5" rx=".5"/><path d="M13 11.3v1"/></svg>
                     <span class="nav-label">Кабинет куратора</span>
@@ -282,11 +282,11 @@
 
         @if (IsTeacherLoad || IsTeaching)
         {
-            <div class="nav-group-title px-3">Отчёты</div>
+            <div class="nav-group-title">Отчёты</div>
         }
         @if (IsTeacherLoad)
         {
-            <div class="nav-item px-3">
+            <div class="nav-item">
                 <NavLink class="nav-link" href="reports/teacher-load">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5v-6M7 13.5V3.5M11.5 13.5V6.5"/></svg>
                     <span class="nav-label">Нагрузка преподавателя</span>
@@ -295,13 +295,13 @@
         }
         @if (IsTeaching)
         {
-            <div class="nav-item px-3">
+            <div class="nav-item">
                 <NavLink class="nav-link" href="reports/attendance">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="1.5" width="8" height="13" rx="1"/><path d="M6 1.5h4v2H6ZM5.5 9.5l2 1.5 3-3.5"/></svg>
                     <span class="nav-label">Посещаемость</span>
                 </NavLink>
             </div>
-            <div class="nav-item px-3">
+            <div class="nav-item">
                 <NavLink class="nav-link" href="reports/group-performance">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5V7M7 13.5V3.5M11.5 13.5V6"/><path d="M1.5 13.5h13"/></svg>
                     <span class="nav-label">Успеваемость группы</span>
@@ -311,8 +311,8 @@
 
         @if (IsModeration)
         {
-            <div class="nav-group-title px-3">Контроль</div>
-            <div class="nav-item px-3">
+            <div class="nav-group-title">Контроль</div>
+            <div class="nav-item">
                 <NavLink class="nav-link" href="moderation/users">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><path d="M2.5 13c.3-2.2 1.9-3.4 3.5-3.4S9.2 10.8 9.5 13"/><path d="M11 10.5h3.5M12.75 8.75v3.5"/></svg>
                     <span class="nav-label">Контроль пользователей</span>
@@ -321,59 +321,59 @@
         }
 
         <AuthorizeView Roles="admin,moderator">
-            <div class="nav-group-title px-3">Администрирование</div>
-            <div class="nav-item px-3">
+            <div class="nav-group-title">Администрирование</div>
+            <div class="nav-item">
                 <NavLink class="nav-link" href="admin/news">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M4.5 5.5h7M4.5 8h7M4.5 10.5h4"/></svg>
                     <span class="nav-label">Новости</span>
                 </NavLink>
             </div>
             <AuthorizeView Roles="admin" Context="adminSection">
-                <div class="nav-item px-3">
+                <div class="nav-item">
                     <NavLink class="nav-link" href="admin/candidates">
                         <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M5.5 6h5M5.5 8.5h3M5.5 11h2"/></svg>
                         <span class="nav-label">Заявки</span>
                     </NavLink>
                 </div>
-                <div class="nav-item px-3">
+                <div class="nav-item">
                     <NavLink class="nav-link" href="admin/vacancies">
                         <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M6 3.5v1a2 2 0 0 0 4 0v-1M5.5 6.5h.01M10.5 6.5h.01"/></svg>
                         <span class="nav-label">Вакансии</span>
                     </NavLink>
                 </div>
-                <div class="nav-item px-3">
+                <div class="nav-item">
                     <NavLink class="nav-link" href="admin/semesters">
                         <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11.5" rx="1.5"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg>
                         <span class="nav-label">Семестры</span>
                     </NavLink>
                 </div>
-                <div class="nav-item px-3">
+                <div class="nav-item">
                     <NavLink class="nav-link" href="admin/session">
                         <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v2M8 11.5v2M2.5 8h2M11.5 8h2M4 4l1.4 1.4M10.6 10.6 12 12M12 4l-1.4 1.4M5.4 10.6 4 12"/><circle cx="8" cy="8" r="2.2"/></svg>
                         <span class="nav-label">Правила сессии</span>
                     </NavLink>
                 </div>
-                <div class="nav-item px-3">
+                <div class="nav-item">
                     <NavLink class="nav-link" href="admin/users">
                         <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><path d="M2.5 13c.3-2.2 1.9-3.4 3.5-3.4S9.2 10.8 9.5 13"/><path d="M11 6.5h3M12.5 5v3"/></svg>
                         <span class="nav-label">Пользователи</span>
                     </NavLink>
                 </div>
             </AuthorizeView>
-            <div class="nav-item px-3">
+            <div class="nav-item">
                 <NavLink class="nav-link" href="admin/audit">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h7a1 1 0 0 1 1 1v10l-2-1.5-2 1.5-2-1.5-2 1.5v-10a1 1 0 0 1 1-1Z"/><path d="M6 6h4M6 8.5h4"/></svg>
                     <span class="nav-label">Журнал аудита</span>
                 </NavLink>
             </div>
-            <div class="nav-item px-3">
+            <div class="nav-item">
                 <NavLink class="nav-link" href="admin/trash">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11M6 2.5h4M4.5 4.5l.7 10h5.6l.7-10M6.5 10.5V8M9.5 10.5V8"/></svg>
                     <span class="nav-label">Корзина</span>
                 </NavLink>
             </div>
             <AuthorizeView Roles="admin" Context="adminOnly">
-                <div class="nav-item px-3">
+                <div class="nav-item">
                     <NavLink class="nav-link" href="admin/database">
                         <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="8" cy="4" rx="6" ry="2.2"/><path d="M2 4v8c0 1.2 2.7 2.2 6 2.2s6-1 6-2.2V4M2 8c0 1.2 2.7 2.2 6 2.2s6-1 6-2.2"/></svg>
                         <span class="nav-label">База данных</span>
@@ -383,7 +383,7 @@
         </AuthorizeView>
 
         <AuthorizeView Roles="admin,engineer">
-            <div class="nav-item px-3">
+            <div class="nav-item">
                 <NavLink class="nav-link" href="engineer">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v2M8 11.5v2M2.5 8h2M11.5 8h2M4 4l1.4 1.4M10.6 10.6 12 12M12 4l-1.4 1.4M5.4 10.6 4 12"/><circle cx="8" cy="8" r="2.2"/></svg>
                     <span class="nav-label">Тех. эксплуатация</span>
@@ -393,7 +393,7 @@
 
         @if (IsManageData)
         {
-            <div class="nav-group px-3">
+            <div class="nav-group">
                 <input type="checkbox" class="group-toggle" id="grp-rel" />
             <label class="nav-group-btn" for="grp-rel">
                 <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 4 12c-1 1-.8 2.6.3 3.6 1.1 1 2.6.9 3.6-.2l3.2-3.2c1.5-1.6.9-3.8-.5-5.2"/><path d="M9.5 6.5 12 4c1-1 .8-2.6-.3-3.6-1.1-1-2.6-.9-3.6.2L5.5 2.6C4 4.2 4.6 6.4 6 7.8"/></svg>
@@ -426,7 +426,7 @@
         }
 
         <AuthorizeView Roles="admin,moderator,support">
-            <div class="nav-item px-3">
+            <div class="nav-item">
                 <NavLink class="nav-link" href="support">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="12" height="9" rx="1.5"/><path d="m3 5.5 5 3.2 5-3.2"/></svg>
                     <span class="nav-label">Техподдержка</span>
@@ -436,7 +436,7 @@
 
         @if (IsAuthenticated)
         {
-            <div class="nav-item px-3">
+            <div class="nav-item">
                 <NavLink class="nav-link" href="profile">
                     <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="5" r="2.6"/><path d="M3 14c.4-3 2.6-4.6 5-4.6s4.6 1.6 5 4.6"/></svg>
                     <span class="nav-label">Профиль</span>
@@ -445,7 +445,7 @@
 
             @if (!IsAccountant)
             {
-                <div class="nav-item px-3">
+                <div class="nav-item">
                     <NavLink class="nav-link" href="portfolio">
                         <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M2 7h12"/></svg>
                         <span class="nav-label">Портфолио</span>
