@@ -111,11 +111,23 @@ namespace AcademyAgain.Migrations
                     b.Property<bool>("is_deleted")
                         .HasColumnType("BIT");
 
+                    b.Property<DateTime?>("next_contact_at")
+                        .HasColumnType("DATETIME");
+
+                    b.Property<int?>("owner_user_id")
+                        .HasColumnType("INT");
+
+                    b.Property<DateTime?>("processed_at")
+                        .HasColumnType("DATETIME");
+
                     b.Property<string>("source")
                         .HasColumnType("NVARCHAR(100)");
 
                     b.Property<byte>("status")
                         .HasColumnType("TINYINT");
+
+                    b.Property<string>("work_note")
+                        .HasColumnType("NVARCHAR(1000)");
 
                     b.HasKey("id");
 

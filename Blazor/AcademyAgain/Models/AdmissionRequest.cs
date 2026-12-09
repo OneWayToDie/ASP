@@ -27,11 +27,27 @@ namespace AcademyAgain.Models
 		[Column(TypeName = "TINYINT")]
 		public int status { get; set; }
 
-		/// <summary>Откуда узнали: подпись из формы, необязательна.</summary>
+		/// <summary>Ответственный сотрудник (admin/employer), который ведёт заявку.</summary>
+		[Column(TypeName = "INT")]
+		public int? owner_user_id { get; set; }
+
+		/// <summary>Заметка по связи с абитуриентом (что обсудили, итог).</summary>
+		[Column(TypeName = "NVARCHAR(1000)")]
+		public string? work_note { get; set; }
+
+		/// <summary>Когда планируется следующий контакт.</summary>
+		[Column(TypeName = "DATETIME")]
+		public DateTime? next_contact_at { get; set; }
+
+		/// <summary>Когда заявка обработана/закрыта.</summary>
+		[Column(TypeName = "DATETIME")]
+		public DateTime? processed_at { get; set; }
+
+		/// <summary>Откуда узнал: сайт или соцсеть, необязательно.</summary>
 		[Column(TypeName = "NVARCHAR(100)")]
 		public string? source { get; set; }
 
-		/// <summary>Кампания, по UTM-коду которой пришла заявка.</summary>
+		/// <summary>Кампания, по UTM-метке которой пришла заявка.</summary>
 		[Column(TypeName = "INT")]
 		public int? campaign_id { get; set; }
 

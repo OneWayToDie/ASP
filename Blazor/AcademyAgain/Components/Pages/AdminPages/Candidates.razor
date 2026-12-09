@@ -215,40 +215,125 @@
 
 @if (loaded && activeTab == "admission")
 {
+    <div class="card mb-3">
+        <div class="card-body py-3">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label mb-1">Статус</label>
+                    <select class="form-select" @bind="AdmissionStatusFilter">
+                        <option value="active">Активные (новые/в работе)</option>
+                        <option value="new">Новые</option>
+                        <option value="inwork">В работе</option>
+                        <option value="contacted">Связались</option>
+                        <option value="done">Обработано</option>
+                        <option value="rejected">Отклонено</option>
+                        <option value="all">Все</option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label mb-1">Поиск</label>
+                    <input class="form-control" @bind="AdmissionSearch" @bind:event="oninput" placeholder="Имя, контакт, направление..." />
+                </div>
+                <div class="col-md-3">
+                    <div class="form-check mt-4">
+                        <input class="form-check-input" type="checkbox" id="admOnlyMine" @bind="AdmissionOnlyMine" />
+                        <label class="form-check-label" for="admOnlyMine">Только мои</label>
+                    </div>
+                </div>
+                <div class="col-md-2 text-md-end text-secondary small">
+                    Показано: @AdmissionRows.Count()
+                </div>
+            </div>
+        </div>
+    </div>
+
     @if (!AdmissionRows.Any())
     {
-        <EmptyState Title="Нет заявок без аккаунта" Message="Заявки, отправленные без входа в систему, появятся здесь." />
+        <EmptyState Title="Нет заявок по фильтру" Message="Измените фильтр или дождитесь новых заявок с сайта/формы поступления." />
     }
     else
     {
-        <table class="table context-table">
+        <table class="table context-table align-middle">
             <thead>
                 <tr>
-                    <th>ФИО</th>
+                    <th>Заявка</th>
                     <th>Контакт</th>
-                    <th>Направление</th>
-                    <th>Дата</th>
+                    <th>Направление / источник</th>
                     <th>Статус</th>
-                    <th style="width:220px"></th>
+                    <th>Ответственный / связь</th>
+                    <th style="width:320px"></th>
                 </tr>
             </thead>
             <tbody>
                 @foreach (var row in AdmissionRows)
                 {
                     <tr>
-                        <td class="fw-semibold">@row.FullName</td>
-                        <td>@row.Contact</td>
-                        <td>@row.DirectionName</td>
-                        <td>@(row.CreatedAt?.ToString("dd.MM.yyyy HH:mm") ?? "—")</td>
-                        <td><span class="badge @StatusCss(row.Status)">@StatusText(row.Status)</span></td>
                         <td>
-                            @if (row.Status == 0)
+                            <div class="fw-semibold">@row.FullName</div>
+                            <div class="text-secondary small">@((row.CreatedAt?.ToString("dd.MM.yyyy HH:mm")) ?? "-")</div>
+                        </td>
+                        <td>
+                            <div>@row.Contact</div>
+                            @if (LooksLikePhone(row.Contact))
                             {
-                                <div class="d-flex gap-2 justify-content-end">
-                                    <button type="button" class="btn btn-sm btn-success" @onclick="() => ProcessAdmissionAsync(row.Id)">Обработана</button>
-                                    <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => RejectAdmissionAsync(row.Id)">Отклонить</button>
-                                </div>
+                                <a class="small" href="tel:@NormalizePhone(row.Contact)">Позвонить</a>
                             }
+                            else if (LooksLikeEmail(row.Contact))
+                            {
+                                <a class="small" href="mailto:@row.Contact.Trim()">Написать</a>
+                            }
+                        </td>
+                        <td>
+                            <div>@row.DirectionName</div>
+                            <div class="text-secondary small">@(string.IsNullOrWhiteSpace(row.Source) ? "Источник не указан" : row.Source)</div>
+                        </td>
+                        <td>
+                            <span class="badge @StatusCss(row.Status)">@StatusText(row.Status)</span>
+                            @if (row.ProcessedAt is not null)
+                            {
+                                <div class="text-secondary small mt-1">Закрыта: @row.ProcessedAt.Value.ToString("dd.MM.yyyy")</div>
+                            }
+                        </td>
+                        <td style="min-width:260px;">
+                            <div class="small mb-1">
+                                <span class="text-secondary">Ответственный:</span>
+                                <span>@(string.IsNullOrWhiteSpace(row.OwnerName) ? "не назначен" : row.OwnerName)</span>
+                            </div>
+                            <textarea class="form-control form-control-sm mb-2" rows="2"
+                                      placeholder="Заметка по связи (что обсудили, итог)"
+                                      value="@GetAdmissionNote(row)"
+                                      @onchange="e => SetAdmissionNote(row.Id, e.Value?.ToString())"></textarea>
+                            <div class="d-flex gap-2 align-items-center">
+                                <input type="datetime-local" class="form-control form-control-sm"
+                                       value="@GetAdmissionNextContactValue(row)"
+                                       @onchange="e => SetAdmissionNextContact(row.Id, e.Value?.ToString())" />
+                            </div>
+                            @if (row.NextContactAt is not null)
+                            {
+                                <div class="text-secondary small mt-1">След. контакт: @row.NextContactAt.Value.ToString("dd.MM.yyyy HH:mm")</div>
+                            }
+                        </td>
+                        <td>
+                            <div class="d-flex flex-wrap gap-2 justify-content-end">
+                                @if (row.Status is 0 or 3 or 4)
+                                {
+                                    @if (row.OwnerUserId is null || row.OwnerUserId != CurrentUserId)
+                                    {
+                                        <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => TakeAdmissionAsync(row.Id)">Взять в работу</button>
+                                    }
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => SaveAdmissionNoteAsync(row.Id)">Сохранить заметку</button>
+                                    @if (row.Status != 4)
+                                    {
+                                        <button type="button" class="btn btn-sm btn-outline-info" @onclick="() => MarkContactedAdmissionAsync(row.Id)">Связались</button>
+                                    }
+                                    <button type="button" class="btn btn-sm btn-success" @onclick="() => ProcessAdmissionAsync(row.Id)">Обработано</button>
+                                    <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => RejectAdmissionAsync(row.Id)">Отклонить</button>
+                                }
+                                else
+                                {
+                                    <span class="text-secondary small">Заявка закрыта</span>
+                                }
+                            </div>
                         </td>
                     </tr>
                 }
@@ -269,9 +354,17 @@
     private List<WorkRow> AllWork = new();
     private List<AdmissionRow> AllAdmissions = new();
     private Dictionary<int, DateTime> TrainBirth = new();
+    private Dictionary<int, string> AdmissionNotes = new();
+    private Dictionary<int, DateTime?> AdmissionNextContact = new();
+    private Dictionary<int, string> OwnerNames = new();
 
     private int? ExpandedId;
     private bool CanSeePassport;
+    private int? CurrentUserId;
+
+    private string AdmissionStatusFilter = "active";
+    private string AdmissionSearch = string.Empty;
+    private bool AdmissionOnlyMine;
 
     private void ToggleDetails(int id) => ExpandedId = ExpandedId == id ? null : id;
 
@@ -284,8 +377,55 @@
     private IEnumerable<WorkRow> WorkRows =>
         ShowProcessed ? AllWork : AllWork.Where(r => r.Status == 0);
 
-    private IEnumerable<AdmissionRow> AdmissionRows =>
-        ShowProcessed ? AllAdmissions : AllAdmissions.Where(r => r.Status == 0);
+    private IEnumerable<AdmissionRow> AdmissionRows
+    {
+        get
+        {
+            IEnumerable<AdmissionRow> rows = AllAdmissions;
+            if (AdmissionStatusFilter == "active")
+            {
+                rows = rows.Where(r => r.Status is 0 or 3 or 4);
+            }
+            else if (AdmissionStatusFilter == "new")
+            {
+                rows = rows.Where(r => r.Status == 0);
+            }
+            else if (AdmissionStatusFilter == "inwork")
+            {
+                rows = rows.Where(r => r.Status == 3);
+            }
+            else if (AdmissionStatusFilter == "contacted")
+            {
+                rows = rows.Where(r => r.Status == 4);
+            }
+            else if (AdmissionStatusFilter == "done")
+            {
+                rows = rows.Where(r => r.Status == 1);
+            }
+            else if (AdmissionStatusFilter == "rejected")
+            {
+                rows = rows.Where(r => r.Status == 2);
+            }
+
+            if (AdmissionOnlyMine && CurrentUserId is int me)
+            {
+                rows = rows.Where(r => r.OwnerUserId == me);
+            }
+
+            var q = (AdmissionSearch ?? string.Empty).Trim();
+            if (!string.IsNullOrWhiteSpace(q))
+            {
+                rows = rows.Where(r =>
+                    (r.FullName?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (r.Contact?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (r.DirectionName?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (r.Source?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (r.WorkNote?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false));
+            }
+
+            return rows;
+        }
+    }
 
     private sealed record TrainingRow(int Id, int CandidateUserId, string Username, string Name, string? Email, string? Contact, string TeacherName, int Status, DateTime? CreatedAt);
     private sealed record WorkRow(
@@ -295,13 +435,24 @@
         string? TeachingExperience, string? PortfolioUrl, string? ApplyEmail,
         string? PassportSeries, string? PassportNumber, string? PassportIssuedBy,
         DateTime? PassportDate);
-    private sealed record AdmissionRow(int Id, string FullName, string Contact, string DirectionName, int Status, DateTime? CreatedAt);
+    private sealed record AdmissionRow(int Id, string FullName, string Contact, string DirectionName, int Status, DateTime? CreatedAt, string? Source, int? OwnerUserId, string? OwnerName, string? WorkNote, DateTime? NextContactAt, DateTime? ProcessedAt);
 
     protected override async Task OnInitializedAsync()
     {
         var authState = await Auth.GetAuthenticationStateAsync();
         var roles = authState.User.FindAll(System.Security.Claims.ClaimTypes.Role).Select(c => c.Value).ToHashSet();
         CanSeePassport = roles.Contains("admin") || roles.Contains("employer");
+
+        var username = authState.User.Identity?.Name;
+        if (!string.IsNullOrWhiteSpace(username))
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            CurrentUserId = await db.Users.AsNoTracking()
+                .Where(u => u.username == username)
+                .Select(u => (int?)u.user_id)
+                .FirstOrDefaultAsync();
+        }
+
         await ReloadAsync();
     }
 
@@ -337,13 +488,27 @@
         }).ToList();
 
         var admissions = await context.AdmissionRequests.AsNoTracking().OrderByDescending(r => r.created_at).ToListAsync();
+        OwnerNames = users.Values.ToDictionary(u => u.user_id, u => ComposeName(u) is string n && !string.IsNullOrWhiteSpace(n) ? n : u.username);
         AllAdmissions = admissions.Select(r =>
         {
             var directionName = r.direction_id.HasValue && directions.TryGetValue(r.direction_id.Value, out var d)
                 ? d.direction_name ?? $"#{r.direction_id}"
-                : "—";
-            return new AdmissionRow(r.id, r.full_name, r.contact, directionName, r.status, r.created_at);
+                : "-";
+            string? ownerName = null;
+            if (r.owner_user_id.HasValue && OwnerNames.TryGetValue(r.owner_user_id.Value, out var on))
+            {
+                ownerName = on;
+            }
+            return new AdmissionRow(r.id, r.full_name, r.contact, directionName, r.status, r.created_at, r.source, r.owner_user_id, ownerName, r.work_note, r.next_contact_at, r.processed_at);
         }).ToList();
+
+        AdmissionNotes.Clear();
+        AdmissionNextContact.Clear();
+        foreach (var row in AllAdmissions)
+        {
+            AdmissionNotes[row.Id] = row.WorkNote ?? string.Empty;
+            AdmissionNextContact[row.Id] = row.NextContactAt;
+        }
 
         TrainBirth.Clear();
         foreach (var row in AllTraining)
@@ -452,42 +617,122 @@
         await ReloadAsync();
     }
 
-    private async Task ProcessAdmissionAsync(int id)
+    private string GetAdmissionNote(AdmissionRow row)
+        => AdmissionNotes.TryGetValue(row.Id, out var note) ? note : (row.WorkNote ?? string.Empty);
+
+    private void SetAdmissionNote(int id, string? value)
+        => AdmissionNotes[id] = value ?? string.Empty;
+
+    private string GetAdmissionNextContactValue(AdmissionRow row)
     {
-        Message = null;
-        Error = null;
-        await using var context = DbFactory.CreateDbContext();
-        var request = await context.AdmissionRequests.FindAsync(id);
-        if (request is null)
+        var dt = AdmissionNextContact.TryGetValue(row.Id, out var local) ? local : row.NextContactAt;
+        return dt.HasValue ? dt.Value.ToString("yyyy-MM-ddTHH:mm") : string.Empty;
+    }
+
+    private void SetAdmissionNextContact(int id, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
         {
-            Error = "Заявка не найдена.";
-            await ReloadAsync();
+            AdmissionNextContact[id] = null;
             return;
         }
-        request.status = 1;
+        AdmissionNextContact[id] = DateTime.TryParse(value, out var dt) ? dt : null;
+    }
+
+    private void ApplyAdmissionEdit(AdmissionRequest request)
+    {
+        request.work_note = AdmissionNotes.TryGetValue(request.id, out var note) && !string.IsNullOrWhiteSpace(note)
+            ? note.Trim()
+            : null;
+        request.next_contact_at = AdmissionNextContact.TryGetValue(request.id, out var next) ? next : request.next_contact_at;
+    }
+
+    private async Task TakeAdmissionAsync(int id)
+    {
+        Message = null; Error = null;
+        await using var context = DbFactory.CreateDbContext();
+        var request = await context.AdmissionRequests.FindAsync(id);
+        if (request is null) { Error = "Заявка не найдена."; await ReloadAsync(); return; }
+
+        ApplyAdmissionEdit(request);
+        request.owner_user_id = CurrentUserId ?? request.owner_user_id;
+        if (request.status == 0) request.status = 3; // в работе
+        request.processed_at = null;
+        request.is_deleted = false;
         await context.SaveChangesAsync();
-        Message = $"Заявка «{request.full_name}» обработана.";
+        Message = $"Заявка <{request.full_name}> взята в работу.";
+        await ReloadAsync();
+    }
+
+    private async Task SaveAdmissionNoteAsync(int id)
+    {
+        Message = null; Error = null;
+        await using var context = DbFactory.CreateDbContext();
+        var request = await context.AdmissionRequests.FindAsync(id);
+        if (request is null) { Error = "Заявка не найдена."; await ReloadAsync(); return; }
+
+        ApplyAdmissionEdit(request);
+        if (request.owner_user_id is null && CurrentUserId is not null && request.status is 0 or 3 or 4)
+        {
+            request.owner_user_id = CurrentUserId;
+            if (request.status == 0) request.status = 3;
+        }
+        await context.SaveChangesAsync();
+        Message = "Заметка по заявке сохранена.";
+        await ReloadAsync();
+    }
+
+    private async Task MarkContactedAdmissionAsync(int id)
+    {
+        Message = null; Error = null;
+        await using var context = DbFactory.CreateDbContext();
+        var request = await context.AdmissionRequests.FindAsync(id);
+        if (request is null) { Error = "Заявка не найдена."; await ReloadAsync(); return; }
+
+        ApplyAdmissionEdit(request);
+        request.owner_user_id = CurrentUserId ?? request.owner_user_id;
+        request.status = 4; // связались
+        request.processed_at = null;
+        request.is_deleted = false;
+        await context.SaveChangesAsync();
+        Message = $"По заявке <{request.full_name}> отмечен контакт.";
+        await ReloadAsync();
+    }
+
+    private async Task ProcessAdmissionAsync(int id)
+    {
+        Message = null; Error = null;
+        await using var context = DbFactory.CreateDbContext();
+        var request = await context.AdmissionRequests.FindAsync(id);
+        if (request is null) { Error = "Заявка не найдена."; await ReloadAsync(); return; }
+
+        ApplyAdmissionEdit(request);
+        request.owner_user_id = CurrentUserId ?? request.owner_user_id;
+        request.status = 1;
+        request.processed_at = DateTime.Now;
+        request.is_deleted = false;
+        await context.SaveChangesAsync();
+        Message = $"Заявка <{request.full_name}> обработана.";
         await ReloadAsync();
     }
 
     private async Task RejectAdmissionAsync(int id)
     {
-        Message = null;
-        Error = null;
+        Message = null; Error = null;
         await using var context = DbFactory.CreateDbContext();
         var request = await context.AdmissionRequests.FindAsync(id);
-        if (request is null)
-        {
-            Error = "Заявка не найдена.";
-            await ReloadAsync();
-            return;
-        }
+        if (request is null) { Error = "Заявка не найдена."; await ReloadAsync(); return; }
+
+        ApplyAdmissionEdit(request);
+        request.owner_user_id = CurrentUserId ?? request.owner_user_id;
         request.status = 2;
+        request.processed_at = DateTime.Now;
         request.is_deleted = true;
         await context.SaveChangesAsync();
         Message = "Заявка отклонена (перенесена в корзину).";
         await ReloadAsync();
     }
+
 
     private static string ComposeName(User? u)
         => u is null ? string.Empty : string.Join(" ", new[] { u.last_name, u.first_name, u.middle_name }.Where(p => !string.IsNullOrWhiteSpace(p)));
@@ -495,11 +740,38 @@
     private static string? Limit(string? value, int max)
         => string.IsNullOrWhiteSpace(value) ? null : (value.Trim().Length > max ? value.Trim()[..max] : value.Trim());
 
+    private static bool LooksLikePhone(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        var digits = value.Count(char.IsDigit);
+        return digits >= 10 && !value.Contains('@');
+    }
+
+    private static bool LooksLikeEmail(string? value)
+        => !string.IsNullOrWhiteSpace(value) && value.Contains('@');
+
+    private static string NormalizePhone(string value)
+    {
+        var chars = value.Trim().Where(c => char.IsDigit(c) || c == '+').ToArray();
+        return new string(chars);
+    }
+
     private static string StatusText(int status) => status switch
     {
-        1 => "Принято",
+        1 => "Обработано",
         2 => "Отклонено",
-        _ => "Ожидает"
+        3 => "В работе",
+        4 => "Связались",
+        _ => "Новая"
+    };
+
+    private static string StatusCss(int status) => status switch
+    {
+        1 => "text-bg-success",
+        2 => "text-bg-danger",
+        3 => "text-bg-primary",
+        4 => "text-bg-info",
+        _ => "text-bg-secondary"
     };
 
     private static string ScheduleText(int kind) => kind switch
@@ -526,10 +798,5 @@
         return line;
     }
 
-    private static string StatusCss(int status) => status switch
-    {
-        1 => "text-bg-success",
-        2 => "text-bg-danger",
-        _ => "text-bg-secondary"
-    };
+
 }
