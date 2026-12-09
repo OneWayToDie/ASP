@@ -7,9 +7,11 @@
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
 @using AcademyAgain.Services
+@using Microsoft.AspNetCore.Components.Authorization
 @inject IDbContextFactory<AcademyAgainContext> DbFactory
 @inject MarketingService Marketing
 @inject NavigationManager Navigation
+@inject AuthenticationStateProvider Auth
 
 <SeoHead PageKey="admission" />
 
@@ -28,6 +30,19 @@
         }
         else
         {
+            @if (ProgramTitle is string programTitle)
+            {
+                <div class="admission-choice" role="note">
+                    <span class="admission-choice-label">Выбранная программа</span>
+                    <span class="admission-choice-value">@programTitle</span>
+                    @if (SelectedDirectionName is string directionName
+                         && !string.Equals(directionName, programTitle, StringComparison.OrdinalIgnoreCase))
+                    {
+                        <span class="admission-choice-direction">@directionName</span>
+                    }
+                </div>
+            }
+
             <p class="text-secondary">
                 Заполните форму — аккаунт не нужен. Заявка попадёт в приёмную комиссию.
             </p>
@@ -99,7 +114,30 @@
     [SupplyParameterFromQuery(Name = "c")]
     private string? CampaignCode { get; set; }
 
+    [SupplyParameterFromQuery(Name = "direction")]
+    private int? DirectionParam { get; set; }
+
+    [SupplyParameterFromQuery(Name = "program")]
+    private string? ProgramParam { get; set; }
+
     private bool Sent => SentParam == "1";
+
+    private string? ProgramTitle
+    {
+        get
+        {
+            var value = ProgramParam?.Trim();
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return null;
+            }
+
+            return value.Length > 120 ? value[..120] + "…" : value;
+        }
+    }
+
+    private string? SelectedDirectionName =>
+        directions.FirstOrDefault(d => d.direction_id == Model.DirectionId)?.direction_name;
 
     private List<Direction> directions = new();
 
@@ -122,6 +160,12 @@
             .OrderBy(d => d.direction_name)
             .ToListAsync();
 
+        // Карточка программы на главной передаёт направление в query-строке.
+        if (DirectionParam is int directionId && directions.Any(d => d.direction_id == directionId))
+        {
+            Model.DirectionId = directionId;
+        }
+
         // Метка кампании приходит из ссылки: ?utm_campaign=... или короткая ?c=...
         campaignId = await Marketing.FindCampaignIdByCodeAsync(UtmCampaign ?? CampaignCode);
     }
@@ -129,11 +173,24 @@
     private async Task SubmitAsync()
     {
         await using var context = await DbFactory.CreateDbContextAsync();
+
+        int? applicantUserId = null;
+        var authState = await Auth.GetAuthenticationStateAsync();
+        var username = authState.User.Identity?.Name;
+        if (!string.IsNullOrWhiteSpace(username))
+        {
+            applicantUserId = await context.Users.AsNoTracking()
+                .Where(u => u.username == username)
+                .Select(u => (int?)u.user_id)
+                .FirstOrDefaultAsync();
+        }
+
         context.AdmissionRequests.Add(new AdmissionRequest
         {
             full_name = Model.FullName.Trim(),
             contact = Model.Contact.Trim(),
             direction_id = Model.DirectionId,
+            applicant_user_id = applicantUserId,
             status = 0,
             source = string.IsNullOrWhiteSpace(Model.Source) ? null : Model.Source.Trim(),
             campaign_id = campaignId,

@@ -1,0 +1,33 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='800' height='450' viewBox='0 0 800 450' role='img' aria-label='Обсудите детали'>
+  <defs>
+    <linearGradient id='bg' x1='0' y1='0' x2='1' y2='1'>
+      <stop offset='0%' stop-color='#1a1e23'/>
+      <stop offset='100%' stop-color='#101317'/>
+    </linearGradient>
+    <linearGradient id='glow' x1='0' y1='0' x2='0' y2='1'>
+      <stop offset='0%' stop-color='#d0bf9a' stop-opacity='0.22'/>
+      <stop offset='100%' stop-color='#d0bf9a' stop-opacity='0'/>
+    </linearGradient>
+    <pattern id='grid' width='32' height='32' patternUnits='userSpaceOnUse'>
+      <path d='M 32 0 L 0 0 0 32' fill='none' stroke='#ffffff' stroke-opacity='0.035' stroke-width='1'/>
+    </pattern>
+  </defs>
+  <rect width='800' height='450' fill='url(#bg)'/>
+  <rect width='800' height='450' fill='url(#grid)'/>
+  <ellipse cx='610' cy='190' rx='240' ry='180' fill='url(#glow)'/>
+  <circle cx='610' cy='225' r='210' fill='none' stroke='#d0bf9a' stroke-opacity='0.10' stroke-width='1'/>
+  <circle cx='610' cy='225' r='150' fill='none' stroke='#d0bf9a' stroke-opacity='0.10' stroke-width='1'/>
+  <circle cx='610' cy='225' r='90' fill='none' stroke='#d0bf9a' stroke-opacity='0.14' stroke-width='1'/>
+  <g transform='translate(470 120) scale(1.55)' fill='none' stroke='#d0bf9a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' color='#d0bf9a'>
+    <path d="M44 52h62a8 8 0 0 1 8 8v30a8 8 0 0 1-8 8H70l-16 14v-14h-10a8 8 0 0 1-8-8V60a8 8 0 0 1 8-8z"/><path d="M88 74h36a8 8 0 0 1 8 8v24a8 8 0 0 1-8 8h-8v12l-14-12H88a8 8 0 0 1-8-8V82a8 8 0 0 1 8-8z"/><line x1="60" y1="68" x2="96" y2="68"/><line x1="60" y1="82" x2="84" y2="82"/>
+  </g>
+  <g fill='#f3f4f6' font-family='Segoe UI, Arial, sans-serif'>
+    <text x='56' y='86' font-size='13' letter-spacing='4' fill='#aeb6bf'>КАК ПОСТУПИТЬ</text>
+    <text x='56' y='156' font-size='44' font-weight='700'>Обсудите детали</text>
+    <text x='56' y='204' font-size='22' fill='#c8ced6'>Менеджер поможет подобрать формат</text>
+  </g>
+  <g fill='#d0bf9a'>
+    <rect x='56' y='242' width='54' height='3' rx='1.5'/>
+  </g>
+  <text x='56' y='404' font-size='13' fill='#8f98a3' font-family='Segoe UI, Arial, sans-serif'>ШАГ 3</text>
+</svg>

@@ -1,0 +1,33 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='800' height='450' viewBox='0 0 800 450' role='img' aria-label='Выберите программу'>
+  <defs>
+    <linearGradient id='bg' x1='0' y1='0' x2='1' y2='1'>
+      <stop offset='0%' stop-color='#1a1e23'/>
+      <stop offset='100%' stop-color='#101317'/>
+    </linearGradient>
+    <linearGradient id='glow' x1='0' y1='0' x2='0' y2='1'>
+      <stop offset='0%' stop-color='#9fc5d4' stop-opacity='0.22'/>
+      <stop offset='100%' stop-color='#9fc5d4' stop-opacity='0'/>
+    </linearGradient>
+    <pattern id='grid' width='32' height='32' patternUnits='userSpaceOnUse'>
+      <path d='M 32 0 L 0 0 0 32' fill='none' stroke='#ffffff' stroke-opacity='0.035' stroke-width='1'/>
+    </pattern>
+  </defs>
+  <rect width='800' height='450' fill='url(#bg)'/>
+  <rect width='800' height='450' fill='url(#grid)'/>
+  <ellipse cx='610' cy='190' rx='240' ry='180' fill='url(#glow)'/>
+  <circle cx='610' cy='225' r='210' fill='none' stroke='#9fc5d4' stroke-opacity='0.10' stroke-width='1'/>
+  <circle cx='610' cy='225' r='150' fill='none' stroke='#9fc5d4' stroke-opacity='0.10' stroke-width='1'/>
+  <circle cx='610' cy='225' r='90' fill='none' stroke='#9fc5d4' stroke-opacity='0.14' stroke-width='1'/>
+  <g transform='translate(470 120) scale(1.55)' fill='none' stroke='#9fc5d4' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' color='#9fc5d4'>
+    <rect x="38" y="40" width="104" height="74" rx="6"/><line x1="38" y1="58" x2="142" y2="58"/><circle cx="52" cy="49" r="3" fill="currentColor"/><circle cx="62" cy="49" r="3" fill="currentColor"/><line x1="56" y1="74" x2="124" y2="74"/><line x1="56" y1="88" x2="108" y2="88"/><line x1="56" y1="102" x2="96" y2="102"/><circle cx="126" cy="98" r="14"/><polyline points="120,98 125,103 134,92"/>
+  </g>
+  <g fill='#f3f4f6' font-family='Segoe UI, Arial, sans-serif'>
+    <text x='56' y='86' font-size='13' letter-spacing='4' fill='#aeb6bf'>КАК ПОСТУПИТЬ</text>
+    <text x='56' y='156' font-size='44' font-weight='700'>Выберите программу</text>
+    <text x='56' y='204' font-size='22' fill='#c8ced6'>Сравните направления и формат обучения</text>
+  </g>
+  <g fill='#9fc5d4'>
+    <rect x='56' y='242' width='54' height='3' rx='1.5'/>
+  </g>
+  <text x='56' y='404' font-size='13' fill='#8f98a3' font-family='Segoe UI, Arial, sans-serif'>ШАГ 1</text>
+</svg>

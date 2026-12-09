@@ -10,132 +10,326 @@
 @inject AuthenticationStateProvider Auth
 @inject IJSRuntime JS
 
-<PageTitle>Панель абитуриента</PageTitle>
+<PageTitle>Кабинет абитуриента</PageTitle>
 
 @if (Redirecting)
 {
-    <div class="section-empty">Переход к панели управления…</div>
+    <div class="section-empty">Переходим в кабинет...</div>
 }
 else if (Ready)
 {
     <div class="page-header">
         <h1>Здравствуйте, @Greeting!</h1>
-        <p class="page-subtitle">Здесь вы можете выбрать преподавателя, следить за своими заявками и узнавать новости академии.</p>
+        <p class="page-subtitle">Здесь видно статус ваших заявок, следующий шаг и полезные разделы для поступления.</p>
     </div>
 
     <div class="dashboard-stats">
         <div class="stat-card">
             <div class="stat-value">@Sent</div>
-            <div class="stat-label">Отправлено заявок</div>
+            <div class="stat-label">Заявки преподавателям</div>
         </div>
         <div class="stat-card">
             <div class="stat-value">@Pending</div>
-            <div class="stat-label">Ожидают ответа</div>
+            <div class="stat-label">Ждут ответа</div>
         </div>
         <div class="stat-card">
             <div class="stat-value">@Accepted</div>
             <div class="stat-label">Принято</div>
         </div>
         <div class="stat-card">
-            <div class="stat-value">@Rejected</div>
-            <div class="stat-label">Отклонено</div>
+            <div class="stat-value">@AdmissionSent</div>
+            <div class="stat-label">Заявки на поступление</div>
         </div>
     </div>
 
-    <h2 class="section-title" id="requests">Мои заявки к преподавателям</h2>
-    @if (Requests.Count == 0)
-    {
-        <EmptyState Title="Вы пока ни к кому не записались"
-                    Message="Запись к преподавателю начинается с его визитки в каталоге.">
-            <ActionContent>
-                <a class="btn btn-primary" href="teachers/catalog">Выбрать преподавателя</a>
-            </ActionContent>
-        </EmptyState>
-    }
-    else
-    {
-        <table class="table">
-            <thead>
-                <tr>
-                    <th>Преподаватель</th>
-                    <th>Дата</th>
-                    <th>Статус</th>
-                    <th style="width:120px"></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var r in Requests)
-                {
-                    <tr>
-                        <td class="fw-semibold">@r.TeacherName</td>
-                        <td>@r.Date</td>
-                        <td><span class="badge @StatusCss(r.Status)">@StatusText(r.Status)</span></td>
-                        <td>
-                            @if (r.Status == 0)
-                            {
-                                <button type="button" class="btn btn-sm btn-outline-danger"
-                                        @onclick="() => CancelAsync(r.Id)">Отменить</button>
-                            }
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    }
+    <div class="cabinet-grid">
+        <div class="cabinet-main">
+            <h2 class="section-title" id="requests" style="margin-top:0;">Мои заявки к преподавателям</h2>
 
-    <h2 class="section-title">Быстрый доступ</h2>
-    <div class="quick-grid">
-        <a class="quick-card" href="teachers/catalog">
-            <span class="quick-title">Преподаватели</span>
-            <span class="quick-desc">Выбрать преподавателя и записаться</span>
-        </a>
-        <a class="quick-card" href="#requests">
-            <span class="quick-title">Заявки</span>
-            <span class="quick-desc">Посмотреть статусы своих заявок</span>
-        </a>
-        <a class="quick-card" href="#directions">
-            <span class="quick-title">Направления</span>
-            <span class="quick-desc">Ознакомиться с направлениями подготовки</span>
-        </a>
-        <a class="quick-card" href="profile">
-            <span class="quick-title">Профиль</span>
-            <span class="quick-desc">Анкета, фото и доступ в академию</span>
-        </a>
-    </div>
+            <div class="cand-filter-row" role="tablist" aria-label="Фильтр заявок">
+                <button type="button" class="cand-filter @(RequestFilter == "all" ? "active" : null)" @onclick='() => SetFilter("all")'>Все (@Sent)</button>
+                <button type="button" class="cand-filter @(RequestFilter == "pending" ? "active" : null)" @onclick='() => SetFilter("pending")'>Ожидают (@Pending)</button>
+                <button type="button" class="cand-filter @(RequestFilter == "accepted" ? "active" : null)" @onclick='() => SetFilter("accepted")'>Приняты (@Accepted)</button>
+                <button type="button" class="cand-filter @(RequestFilter == "rejected" ? "active" : null)" @onclick='() => SetFilter("rejected")'>Отклонены (@Rejected)</button>
+            </div>
 
-    <h2 class="section-title" id="directions">Направления подготовки</h2>
-    @if (Directions.Count == 0)
-    {
-        <div class="section-empty">Направления пока не добавлены.</div>
-    }
-    else
-    {
-        <div class="cand-chips">
-            @foreach (var direction in Directions)
+            @if (!FilteredRequests.Any())
             {
-                <span class="cand-chip">@direction</span>
+                <EmptyState Title="@(Sent == 0 ? "У вас ещё нет заявок" : "По этому фильтру заявок нет")"
+                            Message="@(Sent == 0 ? "Выберите преподавателя и отправьте заявку — статус появится здесь." : "Попробуйте другой фильтр или откройте все заявки.")">
+                    <ActionContent>
+                        <a class="btn btn-primary" href="teachers/catalog">Выбрать преподавателя</a>
+                        <a class="btn btn-outline-secondary" href="admission">Подать заявку на обучение</a>
+                    </ActionContent>
+                </EmptyState>
             }
-        </div>
-    }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Преподаватель</th>
+                                <th>Дата</th>
+                                <th>Статус</th>
+                                <th style="width:180px"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var r in FilteredRequests)
+                            {
+                                <tr>
+                                    <td class="fw-semibold">
+                                        <a class="table-link" href="@($"/teachers/card/{r.TeacherId}")">@r.TeacherName</a>
+                                    </td>
+                                    <td>@r.Date</td>
+                                    <td><span class="badge @StatusCss(r.Status)">@StatusText(r.Status)</span></td>
+                                    <td class="text-nowrap">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary me-1"
+                                                @onclick="() => ToggleRequestDetails(r.Id)">
+                                            @(ExpandedRequestId == r.Id ? "Скрыть" : "Подробнее")
+                                        </button>
+                                        @if (r.Status == 0)
+                                        {
+                                            <button type="button" class="btn btn-sm btn-outline-danger"
+                                                    @onclick="() => CancelAsync(r.Id)">Отменить</button>
+                                        }
+                                    </td>
+                                </tr>
+                                @if (ExpandedRequestId == r.Id)
+                                {
+                                    <tr>
+                                        <td colspan="4">
+                                            <div class="cand-timeline" aria-label="Статус заявки">
+                                                <div class="cand-timeline-item is-done">
+                                                    <span class="cand-timeline-dot"></span>
+                                                    <div>
+                                                        <div class="cand-timeline-title">Заявка отправлена</div>
+                                                        <div class="cand-timeline-meta">@r.Date</div>
+                                                    </div>
+                                                </div>
+                                                <div class="cand-timeline-item @(r.Status == 0 ? "is-current" : "is-done")">
+                                                    <span class="cand-timeline-dot"></span>
+                                                    <div>
+                                                        <div class="cand-timeline-title">Текущий статус: @StatusText(r.Status)</div>
+                                                        <div class="cand-timeline-meta">@StatusHint(r.Status)</div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
 
-    <h2 class="section-title">Новости академии</h2>
-    <NewsList Take="4" />
+            <h2 class="section-title" id="admission-requests">Заявки на поступление</h2>
+            @if (AdmissionRequests.Count == 0)
+            {
+                <div class="section-empty">
+                    <span>Заявок на поступление пока нет. Можно оставить заявку — мы свяжемся с вами.</span>
+                    <a class="btn btn-sm btn-outline-primary" href="admission">Оставить заявку</a>
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Направление</th>
+                                <th>Контакт</th>
+                                <th>Дата</th>
+                                <th>Статус</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var a in AdmissionRequests)
+                            {
+                                <tr>
+                                    <td class="fw-semibold">@a.DirectionName</td>
+                                    <td>@a.Contact</td>
+                                    <td>@a.Date</td>
+                                    <td><span class="badge @StatusCss(a.Status)">@StatusText(a.Status)</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <p class="cabinet-muted mt-2 mb-0">Показываются заявки, отправленные из аккаунта. Если вы оставляли заявку без входа, она может не отображаться здесь.</p>
+            }
+
+            <h2 class="section-title">Быстрые действия</h2>
+            <div class="quick-grid">
+                <a class="quick-card" href="teachers/catalog">
+                    <span class="quick-title">Преподаватели</span>
+                    <span class="quick-desc">Выбрать преподавателя и отправить заявку</span>
+                </a>
+                <a class="quick-card" href="admission">
+                    <span class="quick-title">Поступление</span>
+                    <span class="quick-desc">Оставить заявку на обучение в академии</span>
+                </a>
+                <a class="quick-card" href="courses">
+                    <span class="quick-title">Программы</span>
+                    <span class="quick-desc">Посмотреть направления и форматы обучения</span>
+                </a>
+                <a class="quick-card" href="faq">
+                    <span class="quick-title">FAQ</span>
+                    <span class="quick-desc">Ответы на частые вопросы перед поступлением</span>
+                </a>
+            </div>
+
+            <h2 class="section-title" id="directions">Направления подготовки</h2>
+            @if (Directions.Count == 0)
+            {
+                <div class="section-empty">Направления пока не добавлены.</div>
+            }
+            else
+            {
+                <div class="cand-chips">
+                    @foreach (var direction in Directions)
+                    {
+                        <a class="cand-chip" href="@DirectionHref(direction.Id)">@direction.Name</a>
+                    }
+                </div>
+            }
+
+            <h2 class="section-title">Рекомендуем преподавателей</h2>
+            @if (RecommendedTeachers.Count == 0)
+            {
+                <div class="section-empty">Пока нет рекомендаций. Откройте каталог преподавателей.</div>
+            }
+            else
+            {
+                <div class="quick-grid">
+                    @foreach (var t in RecommendedTeachers)
+                    {
+                        <a class="quick-card" href="@($"/teachers/card/{t.Id}")">
+                            <span class="quick-title">@t.Name</span>
+                            <span class="quick-desc">@(string.IsNullOrWhiteSpace(t.Detail) ? "Открыть профиль преподавателя" : t.Detail)</span>
+                        </a>
+                    }
+                </div>
+            }
+
+            <h2 class="section-title">Новости академии</h2>
+            <NewsList Take="3" />
+        </div>
+
+        <aside class="cabinet-side">
+            <section class="cabinet-card">
+                <h3 class="cabinet-card-title">Следующий шаг</h3>
+                <p class="cabinet-muted">@NextStepText</p>
+                <div class="cabinet-actions">
+                    <a class="btn btn-sm btn-primary" href="@NextStepHref">@NextStepAction</a>
+                    <a class="btn btn-sm btn-outline-secondary" href="contacts">Контакты</a>
+                </div>
+            </section>
+
+            <section class="cabinet-card">
+                <h3 class="cabinet-card-title">Заполненность профиля</h3>
+                <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                    <span class="cabinet-muted">Готово</span>
+                    <strong>@ProfileCompletionPercent%</strong>
+                </div>
+                <div class="cabinet-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@ProfileCompletionPercent" aria-label="Заполненность профиля">
+                    <span style="width:@ProfileCompletionPercent%"></span>
+                </div>
+                <ul class="cabinet-checklist">
+                    <li><span class="cabinet-check @(HasName ? "is-done" : null)">@(HasName ? "✓" : "")</span><span>Имя и фамилия</span></li>
+                    <li><span class="cabinet-check @(HasContact ? "is-done" : null)">@(HasContact ? "✓" : "")</span><span>Контакт (телефон/ник)</span></li>
+                    <li><span class="cabinet-check @(HasEmail ? "is-done" : null)">@(HasEmail ? "✓" : "")</span><span>Email</span></li>
+                    <li><span class="cabinet-check @(HasPhoto ? "is-done" : null)">@(HasPhoto ? "✓" : "")</span><span>Фото профиля</span></li>
+                    <li><span class="cabinet-check @(Sent > 0 ? "is-done" : null)">@(Sent > 0 ? "✓" : "")</span><span>Отправлена первая заявка</span></li>
+                </ul>
+                <div class="cabinet-actions">
+                    <a class="btn btn-sm btn-outline-secondary" href="profile">Открыть профиль</a>
+                </div>
+            </section>
+
+            <section class="cabinet-card">
+                <h3 class="cabinet-card-title">Частые вопросы</h3>
+                <div class="cand-faq-list">
+                    @foreach (var faq in FaqItems.Take(3))
+                    {
+                        <details class="cand-faq-item">
+                            <summary>@faq.Q</summary>
+                            <p>@faq.A</p>
+                        </details>
+                    }
+                </div>
+                <div class="cabinet-actions">
+                    <a class="btn btn-sm btn-outline-secondary" href="faq">Все вопросы</a>
+                </div>
+            </section>
+
+            <section class="cabinet-card">
+                <h3 class="cabinet-card-title">Нужна помощь?</h3>
+                <p class="cabinet-muted mb-2">Если не знаете, с чего начать, мы подскажем по программе и формату обучения.</p>
+                <div class="cabinet-muted">
+                    <div><strong>Телефон:</strong> +7 (495) 000-00-00</div>
+                    <div><strong>Email:</strong> info@academy.example</div>
+                </div>
+                <div class="cabinet-actions">
+                    <a class="btn btn-sm btn-outline-secondary" href="admission">Заявка на консультацию</a>
+                </div>
+            </section>
+        </aside>
+    </div>
 }
 
 @code {
-    private sealed record RequestRow(int Id, string TeacherName, string Date, int Status);
+    private sealed record RequestRow(int Id, int TeacherId, string TeacherName, string Date, int Status);
+    private sealed record DirectionItem(int Id, string Name);
+    private sealed record AdmissionRow(int Id, string DirectionName, string Contact, string Date, int Status);
+    private sealed record TeacherPick(int Id, string Name, string Detail);
+    private sealed record FaqItem(string Q, string A);
 
     private bool Ready;
     private bool Redirecting;
     private string Greeting = "абитуриент";
 
     private List<RequestRow> Requests = new();
-    private List<string> Directions = new();
+    private List<DirectionItem> Directions = new();
+    private List<AdmissionRow> AdmissionRequests = new();
+    private List<TeacherPick> RecommendedTeachers = new();
+
+    private string RequestFilter = "all";
+    private int? ExpandedRequestId;
 
     private int Sent;
     private int Pending;
     private int Accepted;
     private int Rejected;
+    private int AdmissionSent;
+
+    private bool HasName;
+    private bool HasContact;
+    private bool HasEmail;
+    private bool HasPhoto;
+    private int ProfileCompletionPercent;
+
+    private string NextStepText = "Выберите программу и отправьте заявку — мы подскажем дальнейшие шаги.";
+    private string NextStepAction = "Выбрать программу";
+    private string NextStepHref = "courses";
+
+    private static readonly FaqItem[] FaqItems =
+    [
+        new("Как подать заявку на обучение?", "Откройте страницу «Поступление», заполните контакты и выберите направление. После отправки заявка попадёт в академию."),
+        new("Нужно ли сразу выбирать преподавателя?", "Нет. Можно сначала оставить заявку на поступление, а преподавателя выбрать позже в каталоге."),
+        new("Где увидеть статус моей заявки?", "Статусы заявок к преподавателям и заявок на поступление отображаются в этом кабинете."),
+        new("Что делать, если заявку отклонили?", "Можно выбрать другого преподавателя или оставить новую заявку на консультацию через раздел «Поступление»."),
+    ];
+
+    private IEnumerable<RequestRow> FilteredRequests => RequestFilter switch
+    {
+        "pending" => Requests.Where(r => r.Status == 0),
+        "accepted" => Requests.Where(r => r.Status == 1),
+        "rejected" => Requests.Where(r => r.Status == 2),
+        _ => Requests
+    };
 
     [CascadingParameter]
     private HttpContext? HttpContext { get; set; }
@@ -186,12 +380,15 @@ else if (Ready)
             ? me.first_name.Trim()
             : (string.IsNullOrWhiteSpace(currentName) ? "абитуриент" : currentName);
 
-        var myRequests = me is null
-            ? new List<CandidateRequest>()
-            : await context.CandidateRequests.AsNoTracking()
-                .Where(r => r.candidate_user_id == me.user_id)
-                .OrderByDescending(r => r.created_at)
-                .ToListAsync();
+        HasName = !string.IsNullOrWhiteSpace(me.first_name) && !string.IsNullOrWhiteSpace(me.last_name);
+        HasContact = !string.IsNullOrWhiteSpace(me.contact);
+        HasEmail = !string.IsNullOrWhiteSpace(me.email);
+        HasPhoto = me.photo is { Length: > 0 };
+
+        var myRequests = await context.CandidateRequests.AsNoTracking()
+            .Where(r => r.candidate_user_id == me.user_id)
+            .OrderByDescending(r => r.created_at)
+            .ToListAsync();
 
         var teachers = await context.Teachers.AsNoTracking().ToDictionaryAsync(t => t.teacher_id);
         Requests = myRequests
@@ -201,7 +398,7 @@ else if (Ready)
                 var name = t is null
                     ? $"Преподаватель №{r.teacher_id}"
                     : ComposeName(t.last_name, t.first_name, t.middle_name);
-                return new RequestRow(r.id, name, r.created_at?.ToString("dd.MM.yyyy") ?? "—", r.status);
+                return new RequestRow(r.id, r.teacher_id, name, r.created_at?.ToString("dd.MM.yyyy") ?? "—", r.status);
             })
             .ToList();
 
@@ -210,17 +407,100 @@ else if (Ready)
         Accepted = myRequests.Count(r => r.status == 1);
         Rejected = myRequests.Count(r => r.status == 2);
 
-        Directions = (await context.Directions.AsNoTracking().ToListAsync())
-            .Select(d => d.direction_name)
-            .Where(n => !string.IsNullOrWhiteSpace(n))
-            .Select(n => n!.Trim())
-            .Distinct()
+        var myAdmission = await context.AdmissionRequests.AsNoTracking()
+            .Where(a => a.applicant_user_id == me.user_id)
+            .OrderByDescending(a => a.created_at)
+            .ToListAsync();
+
+        var directionNames = await context.Directions.AsNoTracking()
+            .ToDictionaryAsync(d => d.direction_id, d => d.direction_name ?? "Направление");
+
+        AdmissionRequests = myAdmission
+            .Select(a => new AdmissionRow(
+                a.id,
+                a.direction_id.HasValue && directionNames.TryGetValue(a.direction_id.Value, out var dn) ? dn : "Без направления",
+                a.contact,
+                a.created_at?.ToString("dd.MM.yyyy") ?? "—",
+                a.status))
             .ToList();
+        AdmissionSent = AdmissionRequests.Count;
+
+        Directions = (await context.Directions.AsNoTracking()
+                .OrderBy(d => d.direction_name)
+                .ToListAsync())
+            .Where(d => !string.IsNullOrWhiteSpace(d.direction_name))
+            .Select(d => new DirectionItem(d.direction_id, d.direction_name!.Trim()))
+            .GroupBy(d => d.Name)
+            .Select(g => g.First())
+            .ToList();
+
+        RecommendedTeachers = teachers.Values
+            .OrderByDescending(t => t.work_since ?? DateTime.MinValue)
+            .ThenBy(t => t.last_name)
+            .Take(3)
+            .Select(t =>
+            {
+                var name = ComposeName(t.last_name, t.first_name, t.middle_name);
+                var detail = t.work_since.HasValue
+                    ? $"В академии с {t.work_since.Value:dd.MM.yyyy}"
+                    : "Открыть профиль преподавателя";
+                return new TeacherPick(t.teacher_id, string.IsNullOrWhiteSpace(name) ? $"Преподаватель №{t.teacher_id}" : name, detail);
+            })
+            .ToList();
+
+        var completed = new[] { HasName, HasContact, HasEmail, HasPhoto, Sent > 0 }.Count(x => x);
+        ProfileCompletionPercent = completed * 100 / 5;
+
+        ComputeNextStep();
     }
+
+    private void ComputeNextStep()
+    {
+        if (Sent == 0 && AdmissionSent == 0)
+        {
+            NextStepText = "Начните с выбора направления или преподавателя. После отправки заявки её статус появится здесь.";
+            NextStepAction = "Выбрать программу";
+            NextStepHref = "courses";
+            return;
+        }
+
+        if (Sent == 0 && AdmissionSent > 0)
+        {
+            NextStepText = "Заявка на поступление уже есть. Можно дополнительно выбрать преподавателя в каталоге.";
+            NextStepAction = "Выбрать преподавателя";
+            NextStepHref = "teachers/catalog";
+            return;
+        }
+
+        if (Pending > 0)
+        {
+            NextStepText = "Заявка уже отправлена и ожидает ответа. Пока можно заполнить профиль и посмотреть программы.";
+            NextStepAction = "Проверить профиль";
+            NextStepHref = "profile";
+            return;
+        }
+
+        if (Accepted > 0)
+        {
+            NextStepText = "Есть принятая заявка. Свяжитесь с академией, чтобы уточнить детали зачисления и старт обучения.";
+            NextStepAction = "Контакты академии";
+            NextStepHref = "contacts";
+            return;
+        }
+
+        NextStepText = "Предыдущие заявки были отклонены. Можно выбрать другого преподавателя или оставить заявку на консультацию.";
+        NextStepAction = "Подать заявку";
+        NextStepHref = "admission";
+    }
+
+    private void SetFilter(string filter) => RequestFilter = filter;
+
+    private void ToggleRequestDetails(int requestId)
+        => ExpandedRequestId = ExpandedRequestId == requestId ? null : requestId;
 
     private async Task CancelAsync(int requestId)
     {
-        var ok = await JS.InvokeAsync<bool>("confirm", "Отменить заявку? После отмены вы сможете записаться заново.");
+        var ok = await JS.InvokeAsync<bool>("confirm", "Отменить заявку? После этого вы сможете отправить новую.");
         if (!ok) return;
 
         var authState = await Auth.GetAuthenticationStateAsync();
@@ -250,10 +530,20 @@ else if (Ready)
     private static string ComposeName(string? last, string? first, string? middle)
         => string.Join(" ", new[] { last, first, middle }.Where(x => !string.IsNullOrWhiteSpace(x)));
 
+    private static string DirectionHref(int directionId)
+        => $"admission?direction={directionId}";
+
+    private static string StatusHint(int status) => status switch
+    {
+        1 => "Заявка принята. Уточните следующие шаги у академии.",
+        2 => "Заявка отклонена. Можно отправить новую заявку другому преподавателю.",
+        _ => "Заявка на рассмотрении. Ответ появится в кабинете."
+    };
+
     private static string StatusText(int status) => status switch
     {
-        1 => "Принято",
-        2 => "Отклонено",
+        1 => "Принята",
+        2 => "Отклонена",
         _ => "Ожидает"
     };
 

@@ -102,6 +102,13 @@ else
             : "";
         Username = authenticated ? authState.User.Identity?.Name : null;
 
+        // Абитуриенту вакансии не нужны (поступает/ищет преподавателей).
+        if (Role == "candidate")
+        {
+            Navigation.NavigateTo("candidate", forceLoad: false);
+            return;
+        }
+
         await LoadAsync();
     }
 

@@ -1,0 +1,33 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='800' height='450' viewBox='0 0 800 450' role='img' aria-label='Учёба в вашем ритме'>
+  <defs>
+    <linearGradient id='bg' x1='0' y1='0' x2='1' y2='1'>
+      <stop offset='0%' stop-color='#1a1e23'/>
+      <stop offset='100%' stop-color='#101317'/>
+    </linearGradient>
+    <linearGradient id='glow' x1='0' y1='0' x2='0' y2='1'>
+      <stop offset='0%' stop-color='#d0bf9a' stop-opacity='0.22'/>
+      <stop offset='100%' stop-color='#d0bf9a' stop-opacity='0'/>
+    </linearGradient>
+    <pattern id='grid' width='32' height='32' patternUnits='userSpaceOnUse'>
+      <path d='M 32 0 L 0 0 0 32' fill='none' stroke='#ffffff' stroke-opacity='0.035' stroke-width='1'/>
+    </pattern>
+  </defs>
+  <rect width='800' height='450' fill='url(#bg)'/>
+  <rect width='800' height='450' fill='url(#grid)'/>
+  <ellipse cx='610' cy='190' rx='240' ry='180' fill='url(#glow)'/>
+  <circle cx='610' cy='225' r='210' fill='none' stroke='#d0bf9a' stroke-opacity='0.10' stroke-width='1'/>
+  <circle cx='610' cy='225' r='150' fill='none' stroke='#d0bf9a' stroke-opacity='0.10' stroke-width='1'/>
+  <circle cx='610' cy='225' r='90' fill='none' stroke='#d0bf9a' stroke-opacity='0.14' stroke-width='1'/>
+  <g transform='translate(470 120) scale(1.55)' fill='none' stroke='#d0bf9a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' color='#d0bf9a'>
+    <circle cx="72" cy="78" r="26"/><polyline points="72,64 72,78 84,86"/><rect x="112" y="52" width="34" height="50" rx="4"/><line x1="112" y1="64" x2="146" y2="64"/><line x1="122" y1="76" x2="136" y2="76"/><line x1="122" y1="86" x2="132" y2="86"/>
+  </g>
+  <g fill='#f3f4f6' font-family='Segoe UI, Arial, sans-serif'>
+    <text x='56' y='86' font-size='13' letter-spacing='4' fill='#aeb6bf'>КАК МЫ УЧИМ</text>
+    <text x='56' y='156' font-size='44' font-weight='700'>Учёба в вашем ритме</text>
+    <text x='56' y='204' font-size='22' fill='#c8ced6'>Можно совмещать с работой</text>
+  </g>
+  <g fill='#d0bf9a'>
+    <rect x='56' y='242' width='54' height='3' rx='1.5'/>
+  </g>
+  <text x='56' y='404' font-size='13' fill='#8f98a3' font-family='Segoe UI, Arial, sans-serif'>ГИБКИЙ ФОРМАТ</text>
+</svg>

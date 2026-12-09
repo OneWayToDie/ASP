@@ -20,6 +20,10 @@ namespace AcademyAgain.Models
 		[Column(TypeName = "INT")]
 		public int? direction_id { get; set; }
 
+		/// <summary>Пользователь-абитуриент, который отправил заявку (если был авторизован).</summary>
+		[Column(TypeName = "INT")]
+		public int? applicant_user_id { get; set; }
+
 		[Column(TypeName = "TINYINT")]
 		public int status { get; set; }
 

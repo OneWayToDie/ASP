@@ -1,79 +1,172 @@
 @using Microsoft.EntityFrameworkCore
 @using AcademyAgain.Models
 @using AcademyAgain.Helpers
+@using System.Globalization
 @inject IDbContextFactory<AcademyAgainContext> DbFactory
 
 <section class="land-hero marketing-surface">
     <div class="land-hero-inner">
-        <span class="land-eyebrow">Академия — образование с личным подходом</span>
-        <h1 class="land-hero-title">Учитесь у преподавателей, которые вас знают</h1>
+        <span class="land-eyebrow">IT-академия · обучение с личным подходом</span>
+        <h1 class="land-hero-title">IT-академия, где учат практики</h1>
         <p class="land-hero-sub">
-            Небольшие группы, живой контакт с наставником и понятный путь
-            от заявки до диплома. Выберите преподавателя и начните путь уже сегодня.
+            @ProgramCount @Plural(ProgramCount, "программа", "программы", "программ") — от front-end
+            и back-end до DevOps и motion design. Малые группы, живая обратная связь
+            и наставник, который знает вас по имени.
         </p>
         <div class="land-hero-actions">
-            <a class="btn btn-primary" href="teachers/catalog">Выбрать преподавателя</a>
+            <a class="btn btn-primary" href="#programs">Выбрать программу</a>
             <a class="btn btn-outline-secondary" href="applicants">Как поступить</a>
         </div>
     </div>
+
+    <ul class="land-metrics" aria-label="Академия в цифрах">
+        <li class="land-metric">
+            <span class="land-metric-value">@ProgramCount</span>
+            <span class="land-metric-label">@Plural(ProgramCount, "программа", "программы", "программ")</span>
+        </li>
+        <li class="land-metric">
+            <span class="land-metric-value">@DirectionCount</span>
+            <span class="land-metric-label">@Plural(DirectionCount, "направление", "направления", "направлений")</span>
+        </li>
+        <li class="land-metric">
+            <span class="land-metric-value">@TeacherCount</span>
+            <span class="land-metric-label">@Plural(TeacherCount, "преподаватель", "преподавателя", "преподавателей")</span>
+        </li>
+        <li class="land-metric">
+            <span class="land-metric-value">@GroupCount</span>
+            <span class="land-metric-label">@Plural(GroupCount, "группа", "группы", "групп")</span>
+        </li>
+    </ul>
 </section>
 
-<section class="land-section">
-    <div class="land-stats">
-        <div class="land-stat">
-            <div class="land-stat-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
-                    <circle cx="9" cy="7" r="4"/>
-                    <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
-                    <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-                </svg>
-            </div>
-            <div class="land-stat-body">
-                <span class="land-stat-value">@TeacherCount</span>
-                <span class="land-stat-label">Преподавателей</span>
-            </div>
-        </div>
-        <div class="land-stat">
-            <div class="land-stat-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
-                </svg>
-            </div>
-            <div class="land-stat-body">
-                <span class="land-stat-value">@DirectionCount</span>
-                <span class="land-stat-label">Направлений</span>
-            </div>
-        </div>
-        <div class="land-stat">
-            <div class="land-stat-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
-                    <circle cx="9" cy="7" r="4"/>
-                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
-                    <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-                </svg>
-            </div>
-            <div class="land-stat-body">
-                <span class="land-stat-value">@GroupCount</span>
-                <span class="land-stat-label">Групп</span>
-            </div>
-        </div>
-    </div>
-</section>
-
-@if (Directions.Count > 0)
+@if (Programs.Count > 0)
 {
-    <section class="land-section">
-        <h2 class="section-title">Направления подготовки</h2>
-        <div class="land-chips">
-            @foreach (var direction in Directions)
+    <section class="land-section" id="programs">
+        <div class="land-section-head">
+            <div>
+                <h2 class="section-title">Программы обучения</h2>
+                <p class="land-section-sub">
+                    Полный список программ с ценой и учебной нагрузкой. Выберите направление
+                    или оставьте заявку на конкретную программу.
+                </p>
+            </div>
+            <a class="land-link" href="admission">Оставить заявку</a>
+        </div>
+
+        <div class="land-filters" role="group" aria-label="Фильтр программ по направлению">
+            <button type="button"
+                    class="@FilterClass(activeDirectionId is null)"
+                    aria-pressed="@(activeDirectionId is null ? "true" : "false")"
+                    @onclick="ShowAllPrograms">
+                Все <span class="land-filter-count">@ProgramCount</span>
+            </button>
+            @foreach (var direction in ProgramDirections)
             {
-                <span class="land-chip">@direction</span>
+                <button type="button"
+                        class="@FilterClass(activeDirectionId == direction.Id)"
+                        aria-pressed="@(activeDirectionId == direction.Id ? "true" : "false")"
+                        @onclick="() => FilterByDirection(direction.Id)">
+                    @direction.Name
+                </button>
             }
         </div>
+
+        <div class="land-programs">
+            @foreach (var program in VisiblePrograms)
+            {
+                <article class="land-program">
+                    <div class="land-program-media">
+                        <img src="@ProgramImage(program.Id)" alt="" loading="lazy" width="800" height="450" />
+                    </div>
+                    <div class="land-program-body">
+                        <span class="land-program-direction">@program.DirectionName</span>
+                        <h3 class="land-program-name">@program.Name</h3>
+
+                        @if (program.DisciplineCount > 0 || program.LessonCount > 0)
+                        {
+                            <p class="land-program-meta">
+                                @program.DisciplineCount
+                                @Plural(program.DisciplineCount, "дисциплина", "дисциплины", "дисциплин")
+                                <span class="land-program-dot" aria-hidden="true">·</span>
+                                @program.LessonCount
+                                @Plural(program.LessonCount, "ак. час", "ак. часа", "ак. часов")
+                            </p>
+                        }
+
+                        <div class="land-program-foot">
+                            <div class="land-program-price">
+                                <span class="land-program-price-label">Стоимость</span>
+                                <span class="land-program-price-value">@Money(program.Price)</span>
+                            </div>
+                            <a class="btn btn-outline-secondary btn-sm" href="@ProgramHref(program)">Оставить заявку</a>
+                        </div>
+                    </div>
+                </article>
+            }
+        </div>
+
+        @if (HiddenProgramCount > 0 || showAllPrograms)
+        {
+            <div class="land-programs-more">
+                <button type="button"
+                        class="btn btn-outline-secondary"
+                        aria-expanded="@(showAllPrograms ? "true" : "false")"
+                        aria-controls="programs"
+                        @onclick="TogglePrograms">
+                    @(showAllPrograms
+                        ? "Свернуть программы"
+                        : $"Показать ещё {HiddenProgramCount} {Plural(HiddenProgramCount, "программу", "программы", "программ")}")
+                </button>
+            </div>
+        }
     </section>
 }
+
+<section class="land-section">
+    <h2 class="section-title">Как мы учим</h2>
+    <div class="land-learn">
+        <article class="land-learn-card">
+            <div class="land-learn-media">
+                <img src="/images/learn/mentors.jpg" alt="" loading="lazy" width="800" height="450"
+                     onerror="this.onerror=null;this.src='/images/learn/mentors.svg';" />
+            </div>
+            <div class="land-learn-body">
+                <h3>Преподаватели-практики</h3>
+                <p>Занятия ведут специалисты, которые каждый день работают в индустрии.</p>
+            </div>
+        </article>
+        <article class="land-learn-card">
+            <div class="land-learn-media">
+                <img src="/images/learn/small-groups.jpg" alt="" loading="lazy" width="800" height="450"
+                     onerror="this.onerror=null;this.src='/images/learn/small-groups.svg';" />
+            </div>
+            <div class="land-learn-body">
+                <h3>Малые группы</h3>
+                <p>Небольшие группы и живая обратная связь по каждой работе.</p>
+            </div>
+        </article>
+        <article class="land-learn-card">
+            <div class="land-learn-media">
+                <img src="/images/learn/flexible.jpg" alt="" loading="lazy" width="800" height="450"
+                     onerror="this.onerror=null;this.src='/images/learn/flexible.svg';" />
+            </div>
+            <div class="land-learn-body">
+                <h3>Гибкий формат</h3>
+                <p>Обучение можно совмещать с работой: формат и расписание подстраиваются под группу.</p>
+            </div>
+        </article>
+        <article class="land-learn-card">
+            <div class="land-learn-media">
+                <img src="/images/learn/practice.jpg" alt="" loading="lazy" width="800" height="450"
+                     onerror="this.onerror=null;this.src='/images/learn/practice.svg';" />
+            </div>
+            <div class="land-learn-body">
+                <h3>Практика и портфолио</h3>
+                <p>С первого этапа вы делаете проекты, которые складываются в портфолио.</p>
+            </div>
+        </article>
+    </div>
+</section>
 
 @if (Teachers.Count > 0)
 {
@@ -118,6 +211,103 @@
 }
 
 <section class="land-section">
+    <h2 class="section-title">Как поступить</h2>
+    <ol class="land-steps">
+        <li class="land-step">
+            <div class="land-step-media">
+                <img src="/images/steps/step-1-choose.jpg" alt="" loading="lazy" width="800" height="450"
+                     onerror="this.onerror=null;this.src='/images/steps/step-1-choose.svg';" />
+            </div>
+            <div class="land-step-body">
+                <span class="land-step-num">Шаг 1</span>
+                <h3>Выберите программу</h3>
+                <p>Сравните направления, цену и учебную нагрузку и выберите программу.</p>
+            </div>
+        </li>
+        <li class="land-step">
+            <div class="land-step-media">
+                <img src="/images/steps/step-2-apply.jpg" alt="" loading="lazy" width="800" height="450"
+                     onerror="this.onerror=null;this.src='/images/steps/step-2-apply.svg';" />
+            </div>
+            <div class="land-step-body">
+                <span class="land-step-num">Шаг 2</span>
+                <h3>Оставьте заявку</h3>
+                <p>Заполните короткую форму — регистрироваться не нужно.</p>
+            </div>
+        </li>
+        <li class="land-step">
+            <div class="land-step-media">
+                <img src="/images/steps/step-3-consult.jpg" alt="" loading="lazy" width="800" height="450"
+                     onerror="this.onerror=null;this.src='/images/steps/step-3-consult.svg';" />
+            </div>
+            <div class="land-step-body">
+                <span class="land-step-num">Шаг 3</span>
+                <h3>Обсудите детали</h3>
+                <p>Менеджер свяжется с вами, ответит на вопросы и подберёт формат обучения.</p>
+            </div>
+        </li>
+        <li class="land-step">
+            <div class="land-step-media">
+                <img src="/images/steps/step-4-start.jpg" alt="" loading="lazy" width="800" height="450"
+                     onerror="this.onerror=null;this.src='/images/steps/step-4-start.svg';" />
+            </div>
+            <div class="land-step-body">
+                <span class="land-step-num">Шаг 4</span>
+                <h3>Начните обучение</h3>
+                <p>Присоединяйтесь к группе и переходите к первой практике.</p>
+            </div>
+        </li>
+    </ol>
+
+    <div class="pub-cta land-cta">
+        <div class="pub-cta-text">
+            <h3>Готовы начать?</h3>
+            <p>Оставьте заявку на консультацию — мы свяжемся с вами и подскажем подходящую программу.</p>
+        </div>
+        <a class="btn btn-primary" href="admission">Оставить заявку</a>
+    </div>
+</section>
+
+<section class="land-section">
+    <h2 class="section-title">Частые вопросы</h2>
+    <div class="land-faq">
+        <details class="land-faq-item">
+            <summary>Нужен ли опыт, чтобы начать?</summary>
+            <p>Нет. Программы рассчитаны на старт с нуля, а для продолжающих есть более глубокие курсы.</p>
+        </details>
+        <details class="land-faq-item">
+            <summary>Сколько длится обучение?</summary>
+            <p>
+                Зависит от программы: от нескольких недель до нескольких месяцев. Точный объём
+                указан в карточке — количество дисциплин и академических часов.
+            </p>
+        </details>
+        <details class="land-faq-item">
+            <summary>Как проходят занятия?</summary>
+            <p>В небольших группах: теория, разборы и практика с обратной связью от преподавателя.</p>
+        </details>
+        <details class="land-faq-item">
+            <summary>Можно ли совмещать учёбу с работой?</summary>
+            <p>Да, форматы и расписание рассчитаны на то, чтобы совмещать обучение с занятостью.</p>
+        </details>
+        <details class="land-faq-item">
+            <summary>Сколько стоит обучение и есть ли рассрочка?</summary>
+            <p>
+                Стоимость указана в карточке каждой программы. Условия оплаты и рассрочки
+                уточняйте у приёмной комиссии.
+            </p>
+        </details>
+        <details class="land-faq-item">
+            <summary>Как оставить заявку?</summary>
+            <p>
+                Заполните форму на странице <a href="admission">«Поступление»</a> — регистрация
+                не нужна. Приёмная комиссия свяжется с вами.
+            </p>
+        </details>
+    </div>
+</section>
+
+<section class="land-section">
     <h2 class="section-title">Новости академии</h2>
     <NewsList Take="3" />
 </section>
@@ -149,29 +339,122 @@
         public int SubjectCount;
     }
 
+    private sealed class CourseCard
+    {
+        public int Id;
+        public string Name = string.Empty;
+        public int DirectionId;
+        public string DirectionName = string.Empty;
+        public decimal Price;
+        public int DisciplineCount;
+        public int LessonCount;
+    }
+
+    private sealed class DirectionOption
+    {
+        public int Id;
+        public string Name = string.Empty;
+    }
+
+    private static readonly CultureInfo RuCulture = CultureInfo.GetCultureInfo("ru-RU");
+    private const int DefaultVisiblePrograms = 6;
+
     private int TeacherCount;
     private int DirectionCount;
     private int GroupCount;
+    private int ProgramCount;
 
-    private List<string> Directions = new();
+    private int? activeDirectionId;
+    private bool showAllPrograms;
+
+    private List<CourseCard> Programs = new();
+    private List<DirectionOption> ProgramDirections = new();
     private List<TeacherCard> Teachers = new();
+
+    private IEnumerable<CourseCard> FilteredPrograms => activeDirectionId is int id
+        ? Programs.Where(p => p.DirectionId == id)
+        : Programs;
+
+    private IEnumerable<CourseCard> VisiblePrograms
+        => showAllPrograms ? FilteredPrograms : FilteredPrograms.Take(DefaultVisiblePrograms);
+
+    private int HiddenProgramCount
+        => Math.Max(0, FilteredPrograms.Count() - DefaultVisiblePrograms);
 
     protected override async Task OnInitializedAsync()
     {
         await using var context = DbFactory.CreateDbContext();
 
-        TeacherCount = await context.Teachers.AsNoTracking().CountAsync();
-        DirectionCount = await context.Directions.AsNoTracking().CountAsync();
+        TeacherCount = await context.Teachers.AsNoTracking().CountAsync(t => !t.is_deleted);
         GroupCount = await context.Groups.AsNoTracking().CountAsync();
 
-        Directions = (await context.Directions.AsNoTracking().ToListAsync())
-            .Select(d => d.direction_name)
-            .Where(n => !string.IsNullOrWhiteSpace(n))
-            .Select(n => n!.Trim())
-            .Distinct()
+        await LoadProgramsAsync(context);
+        ProgramCount = Programs.Count;
+        DirectionCount = ProgramDirections.Count;
+
+        await LoadTeachersAsync(context);
+    }
+
+    private async Task LoadProgramsAsync(AcademyAgainContext context)
+    {
+        var directions = await context.Directions.AsNoTracking().ToListAsync();
+        var directionNames = directions
+            .Where(d => !string.IsNullOrWhiteSpace(d.direction_name))
+            .GroupBy(d => d.direction_id)
+            .ToDictionary(g => g.Key, g => g.First().direction_name!.Trim());
+
+        var courses = await context.Courses.AsNoTracking()
+            .Where(c => !c.is_deleted)
+            .ToListAsync();
+        if (courses.Count == 0)
+        {
+            return;
+        }
+
+        var courseIds = courses.Select(c => c.course_id).ToList();
+        var links = await context.CourseDisciplines.AsNoTracking()
+            .Where(cd => courseIds.Contains(cd.course_id) && !cd.is_deleted)
+            .ToListAsync();
+        var disciplines = await context.Disciplines.AsNoTracking()
+            .ToDictionaryAsync(d => d.discipline_id);
+
+        var linksByCourse = links
+            .GroupBy(l => l.course_id)
+            .ToDictionary(g => g.Key, g => g.Select(l => l.discipline_id).Distinct().ToList());
+
+        Programs = courses
+            .Select(course =>
+            {
+                var disciplineIds = linksByCourse.TryGetValue(course.course_id, out var ids)
+                    ? ids.Where(disciplines.ContainsKey).ToList()
+                    : new List<int>();
+
+                return new CourseCard
+                {
+                    Id = course.course_id,
+                    Name = course.name.Trim(),
+                    DirectionId = course.direction_id,
+                    DirectionName = directionNames.GetValueOrDefault(course.direction_id) ?? "Без направления",
+                    Price = course.price,
+                    DisciplineCount = disciplineIds.Count,
+                    LessonCount = disciplineIds.Sum(id => disciplines[id].number_of_lessons)
+                };
+            })
+            .OrderBy(p => p.DirectionName, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
 
+        ProgramDirections = Programs
+            .GroupBy(p => p.DirectionId)
+            .Select(g => new DirectionOption { Id = g.Key, Name = g.First().DirectionName })
+            .OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
+    private async Task LoadTeachersAsync(AcademyAgainContext context)
+    {
         var teachers = await context.Teachers.AsNoTracking()
+            .Where(t => !t.is_deleted)
             .OrderBy(t => t.last_name).ThenBy(t => t.first_name)
             .Take(6)
             .ToListAsync();
@@ -214,6 +497,46 @@
                 SubjectCount = subjects.Count
             });
         }
+    }
+
+    private void ShowAllPrograms()
+    {
+        activeDirectionId = null;
+        showAllPrograms = false;
+    }
+
+    private void FilterByDirection(int directionId)
+    {
+        activeDirectionId = directionId;
+        showAllPrograms = false;
+    }
+
+    private void TogglePrograms() => showAllPrograms = !showAllPrograms;
+
+    private static string ProgramImage(int courseId) => $"/images/programs/{courseId}.svg";
+
+    private static string FilterClass(bool active) => active ? "land-filter is-active" : "land-filter";
+
+    private static string ProgramHref(CourseCard program)
+        => $"/admission?direction={program.DirectionId}&program={Uri.EscapeDataString(program.Name)}";
+
+    private static string Money(decimal value) => value.ToString("N0", RuCulture) + " ₽";
+
+    private static string Plural(int count, string one, string few, string many)
+    {
+        var mod10 = count % 10;
+        var mod100 = count % 100;
+        if (mod10 == 1 && mod100 != 11)
+        {
+            return one;
+        }
+
+        if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20))
+        {
+            return few;
+        }
+
+        return many;
     }
 
     private static string ComposeName(string? last, string? first, string? middle)

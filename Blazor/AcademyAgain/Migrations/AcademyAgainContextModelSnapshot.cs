@@ -88,6 +88,9 @@ namespace AcademyAgain.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("id"));
 
+                    b.Property<int?>("applicant_user_id")
+                        .HasColumnType("INT");
+
                     b.Property<int?>("campaign_id")
                         .HasColumnType("INT");
 

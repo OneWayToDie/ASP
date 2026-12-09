@@ -1,0 +1,59 @@
+@page "/faq"
+@attribute [AllowAnonymous]
+@rendermode InteractiveServer
+@using AcademyAgain.Helpers
+
+<SeoHead PageKey="home" />
+
+<div class="page-header">
+    <h1>Частые вопросы</h1>
+    <p class="page-subtitle">Короткие ответы о поступлении, заявках и первых шагах в академии.</p>
+</div>
+
+<div class="faq-layout">
+    <section class="faq-card">
+        <h2 class="section-title" style="margin-top:0;">Поступление</h2>
+        <div class="faq-list">
+            <details class="faq-item" open>
+                <summary>Как подать заявку на обучение?</summary>
+                <p>Откройте страницу «Поступление», заполните имя и контакт, выберите направление и отправьте заявку. Мы свяжемся с вами для уточнения деталей.</p>
+            </details>
+            <details class="faq-item">
+                <summary>Нужно ли сразу выбирать преподавателя?</summary>
+                <p>Нет. Можно сначала оставить заявку на поступление, а преподавателя выбрать позже в каталоге преподавателей.</p>
+            </details>
+            <details class="faq-item">
+                <summary>Сколько ждать ответа?</summary>
+                <p>Срок зависит от нагрузки и выбранного направления. Статус заявок, отправленных из аккаунта, отображается в кабинете абитуриента.</p>
+            </details>
+            <details class="faq-item">
+                <summary>Можно ли оставить заявку без регистрации?</summary>
+                <p>Да, заявку на поступление можно отправить без входа. Но для отслеживания статуса в кабинете удобнее отправлять заявку из аккаунта.</p>
+            </details>
+        </div>
+    </section>
+
+    <section class="faq-card">
+        <h2 class="section-title" style="margin-top:0;">Кабинет и заявки</h2>
+        <div class="faq-list">
+            <details class="faq-item">
+                <summary>Где посмотреть статус заявки?</summary>
+                <p>В кабинете абитуриента отображаются заявки к преподавателям и заявки на поступление (если они были отправлены из аккаунта).</p>
+            </details>
+            <details class="faq-item">
+                <summary>Что делать, если заявку отклонили?</summary>
+                <p>Можно выбрать другого преподавателя или отправить новую заявку на консультацию через раздел «Поступление».</p>
+            </details>
+            <details class="faq-item">
+                <summary>Можно ли отменить заявку преподавателю?</summary>
+                <p>Да, пока заявка находится в статусе «Ожидает», её можно отменить в кабинете.</p>
+            </details>
+        </div>
+
+        <div class="faq-actions">
+            <a class="btn btn-primary" href="admission">Оставить заявку</a>
+            <a class="btn btn-outline-secondary" href="teachers/catalog">Каталог преподавателей</a>
+            <a class="btn btn-outline-secondary" href="contacts">Контакты</a>
+        </div>
+    </section>
+</div>

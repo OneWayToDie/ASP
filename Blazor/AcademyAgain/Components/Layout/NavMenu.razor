@@ -81,12 +81,15 @@
                 </NavLink>
             </div>
 
-            <div class="nav-item">
-                <NavLink class="nav-link" href="vacancies">
-                    <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M6 3.5v1a2 2 0 0 0 4 0v-1M5.5 6.5h.01M10.5 6.5h.01"/></svg>
-                    <span class="nav-label">Вакансии</span>
-                </NavLink>
-            </div>
+            @if (!IsCandidate)
+            {
+                <div class="nav-item">
+                    <NavLink class="nav-link" href="vacancies">
+                        <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M6 3.5v1a2 2 0 0 0 4 0v-1M5.5 6.5h.01M10.5 6.5h.01"/></svg>
+                        <span class="nav-label">Вакансии</span>
+                    </NavLink>
+                </div>
+            }
 
             <div class="nav-item">
                 <NavLink class="nav-link" href="contacts">
